@@ -1,11 +1,45 @@
+<div align="center">
+
 # F-Zero GX for PC
 
-A native build of the decompiled F-Zero GX (`extern/fzgx`), with [Aurora](https://github.com/encounter/aurora) for graphics, windows and
-controllers. No game data is in this repository: you need your own copy of the disc: USA (`GFZE01`), Europe (`GFZP01`) or Japan (`GFZJ01`).
+**The GameCube's fastest racer as a native program for Windows and Linux. No emulator.**
 
-## Status
+[![Build](https://github.com/karamzov123/fzero-gx-pc/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/karamzov123/fzero-gx-pc/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/karamzov123/fzero-gx-pc?include_prereleases&label=download&color=e60033)](https://github.com/karamzov123/fzero-gx-pc/releases)
+![Windows and Linux](https://img.shields.io/badge/runs%20on-Windows%20%7C%20Linux-2b6cb0)
 
-Runs on 64-bit Linux and Windows, with sound, rumble and saves, in any picture shape and at up to 240 pictures a second. `docs/DESIGN.md` has the goals and milestones.
+[Download](https://github.com/karamzov123/fzero-gx-pc/releases) · [Quick start](#quick-start) · [Mods](#mods-and-custom-tracks) · [Controls](#controls) · [Build it](#build-it-yourself)
+
+<img src="docs/pictures/aeropolis.jpg" width="100%" alt="The Red Gazelle leans into a bend in Aeropolis at 1070 km/h">
+
+<img src="docs/pictures/fire-field.jpg" width="32.8%" alt="Fire Field"> <img src="docs/pictures/green-plant.jpg" width="32.8%" alt="Green Plant"> <img src="docs/pictures/sand-ocean.jpg" width="32.8%" alt="Sand Ocean">
+
+</div>
+
+This is the real game, compiled for your PC from its [complete decompilation](https://github.com/karamzov123/fzero-gx-decomp), with
+[Aurora](https://github.com/encounter/aurora) for graphics, windows and controllers.
+
+- **Smooth**: up to 240 pictures a second, while the game keeps its own 60 steps
+- **Sharp**: any window shape up to ultrawide, up to 6 times the console's resolution, texture packs, CRT and scanline filters
+- **Quick**: the menus and races that took the disc seconds to load open at once
+- **Yours**: custom tracks and machines from a folder, new buttons for every player, "Unlock all" without touching your save
+- **All there**: sound, videos, rumble, the Garage, split screen for four, and saves in the console's own format
+- **Every version**: USA, Europe and Japan
+
+> [!IMPORTANT]
+> No game data is in this repository or its downloads. You need your own copy of the disc: USA (`GFZE01`), Europe (`GFZP01`) or Japan (`GFZJ01`).
+
+## Quick start
+
+1. Get the package for your system from the [releases](https://github.com/karamzov123/fzero-gx-pc/releases) and unpack it. The Linux one also needs Python 3.
+2. Start `fzgx`, or `fzgx-europe` or `fzgx-japan` for a disc of that region.
+3. Choose your disc image (`.iso` or `.rvz`). Its files are prepared once, which takes a few seconds and 1.6 GB.
+
+**F1**, or Z and Start together on a controller, opens the settings. **F11** or Alt+Enter: fullscreen.
+
+## How far it is
+
+This is a prerelease: please [report](https://github.com/karamzov123/fzero-gx-pc/issues) what goes wrong.
 
 | | |
 |---|---|
@@ -15,34 +49,29 @@ Runs on 64-bit Linux and Windows, with sound, rumble and saves, in any picture s
 | Windows | Tried under Wine only so far: races, saves, the first start |
 | Not tried yet | Saves and replays from a console |
 
-`extern/aurora` is Aurora with eight fixes and three additions of ours (picture shape, screen filters, drawing a frame again); they are on this repository's `aurora` branch.
+## Mods and custom tracks
 
-## Download
+Mods that replace files of the console's disc work as they are. Give each one a folder in `mods`, beside the settings
+(`%APPDATA%\fzgx\mods` on Windows, `~/.local/share/fzgx/mods` on Linux; the first start makes it), and start the game again:
 
-The [releases](https://github.com/karamzov123/fzero-gx-pc/releases) have a package for Windows and one for Linux. Unpack it and start `fzgx`, or
-`fzgx-europe` or `fzgx-japan` for a disc of that region: the first start asks for your disc image (`.iso` or `.rvz`) and prepares the game's files. The Linux package needs Python 3 for that.
-
-## Build and run
-
-Needs a C and C++ compiler, CMake 3.25, Ninja and Python 3.
-
-```sh
-git clone https://github.com/karamzov123/fzero-gx-pc.git && cd fzero-gx-pc
-git submodule update --init --recursive
-cmake -S . -B build/dev -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
-ninja -C build/dev fzgx
-build/dev/fzgx path/to/disc.iso     # or .rvz; later just build/dev/fzgx
+```
+mods/
+  My Track/
+    COLI_COURSE01.lz        the course that takes the place of Mute City: Twist Road
+    st01.gma.lz             its models
+    st01.tpl.lz             its textures
 ```
 
-The first start prepares the game's files in `~/.local/share/fzgx/disc` (1.6 GB); the disc image is not needed after that. Without a disc
-image it asks for one. `-DFZGX_REGION=GFZP01` or `GFZJ01` builds `fzgx-europe` or `fzgx-japan`, whose files go to `disc-europe` and `disc-japan`.
-The European game always runs at 60 Hz. It starts a new save in the language of your system; its Options have the others. `FZGX_DISC` names another folder for the files.
+- The files keep the names they have on the disc. Folders as on the disc (`stage/...`) work too, and so do whole `files` folders from a disc tool.
+- When two mods change the same file, the later folder in the alphabet counts. A folder whose name begins with a dot is left out.
+- With changed courses or machine values, the game plays on a copy of your save in `mods-saves`, so your records stay what they are.
+- A track takes the place of one of the game's own, with its name, sky and music. Courses of Story missions need their own mission.
+- Changes to the console's program (`.dol`, `.rel`, cheat codes) cannot work here, and the game says so.
+- Is the mod a patch for a disc image? Patch your image, and start the game with it and another `FZGX_DISC` folder.
 
-For Windows, the program is built on Linux with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw): `cmake/mingw.cmake` has the command.
+This is new: it was tried with the game's own courses in each other's places. If a track does not load, please open an issue.
 
 ## Settings
-
-F1, or Z and Start together on a controller, opens the menu. F11 or Alt+Enter: fullscreen.
 
 | | |
 |---|---|
@@ -53,6 +82,7 @@ F1, or Z and Start together on a controller, opens the menu. F11 or Alt+Enter: f
 | Screen filter | Area scaling, scanlines, CRT |
 | Volume | |
 | Texture pack | Uses the pictures in `~/.local/share/fzgx/textures`: `.png` or `.dds` files with the names Dolphin's packs have. Started with `FZGX_DUMP_TEXTURES=1`, the game writes its own ones to `texture_dumps` beside it |
+| Mods | Uses the folders in `mods` (see [Mods and custom tracks](#mods-and-custom-tracks)), from the next start on |
 | Unlock all | Every cup, course, machine, part, tune and Story chapter can be chosen. The save is not changed |
 | Buttons and sticks | New buttons or keys for each player, dead zone of the sticks, strength of the rumble |
 
@@ -82,11 +112,30 @@ On Windows, everything that is in `~/.local/share/fzgx` here is in `%APPDATA%\fz
 `~/.local/share/fzgx/card_a` is the memory card in slot A: one `.gci` file per save, in the console's own format, as in Dolphin's GCI folders.
 A folder `card_b` next to it is a card in slot B. `FZGX_SAVES` names another place for both.
 
-## Tests
+## Build it yourself
+
+Needs a C and C++ compiler, CMake 3.25, Ninja and Python 3.
+
+```sh
+git clone https://github.com/karamzov123/fzero-gx-pc.git && cd fzero-gx-pc
+git submodule update --init --recursive
+cmake -S . -B build/dev -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+ninja -C build/dev fzgx
+build/dev/fzgx path/to/disc.iso     # or .rvz; later just build/dev/fzgx
+```
+
+The first start prepares the game's files in `~/.local/share/fzgx/disc` (1.6 GB); the disc image is not needed after that. Without a disc
+image it asks for one. `-DFZGX_REGION=GFZP01` or `GFZJ01` builds `fzgx-europe` or `fzgx-japan`, whose files go to `disc-europe` and `disc-japan`.
+The European game always runs at 60 Hz. It starts a new save in the language of your system; its Options have the others. `FZGX_DISC` names another folder for the files.
+
+For Windows, the program is built on Linux with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw): `cmake/mingw.cmake` has the command.
 
 `src/platform/main.cpp` lists the environment variables for runs without a window. `-DFZGX_CHECK=ON` reports divisions by zero, NULL accesses
-and indexes out of bounds in the game's code.
+and indexes out of bounds in the game's code. `docs/DESIGN.md` has the goals and how things work.
+
+`extern/aurora` is Aurora with eight fixes and three additions of ours (picture shape, screen filters, drawing a frame again); they are on this repository's `aurora` branch.
 
 ## License
 
-The code of this repository is in the public domain (CC0, see `LICENSE`). Aurora has its own license (MIT). The game belongs to Nintendo.
+The code of this repository is in the public domain (CC0, see `LICENSE`). Aurora has its own license (MIT). The game, and what the pictures in
+`docs/pictures` show of it, belongs to Nintendo. This project has nothing to do with Nintendo, SEGA or Amusement Vision.

@@ -23,6 +23,7 @@ cp "$root/tools/import_disc.py" "$out/tools/"
 cp "$root/extern/fzgx/tools/avlz.py" "$out/extern/fzgx/tools/"
 cp "$root"/extern/fzgx/tools/consolidate/{hostconv,hostmodel_convert}.py "$out/extern/fzgx/tools/consolidate/"
 cp "$root/README.md" "$root/LICENSE" "$out"/
+mkdir "$out/docs" && cp -r "$root/docs/pictures" "$out/docs/"
 cp "$root/data/initial_pipeline_cache.db" "$out"/
 cp "$root/extern/aurora/LICENSE" "$out/licenses/aurora.txt"
 cp "$root"/docs/licenses/{sdl3,nod,dawn}.txt "$out/licenses/"
