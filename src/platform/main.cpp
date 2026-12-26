@@ -1,9 +1,11 @@
 // fzgx: opens the window and runs the game.
 //   FZGX_DISC=folder       what tools/import_disc.py wrote (default: disc)
+//   FZGX_SAVES=folder      memory cards, card_a and card_b in it (default: ~/.local/share/fzgx)
 //   FZGX_HEADLESS=1        no window
 //   FZGX_FIXED_CLOCK=1     time follows the frames, as fast as they come: two runs are the same
 //   FZGX_FRAMES=N, FZGX_PICTURES=N, FZGX_TRACE_DISC=1    for tests
 #include <aurora/aurora.h>
+#include <aurora/pad.hpp>
 #include <cstdio>
 #include <cstdlib>
 
@@ -13,6 +15,24 @@ extern "C" void port_run_game();
 static void log_line(AuroraLogLevel level, const char* module, const char* text, unsigned) {
   if (level >= LOG_WARNING) std::fprintf(stderr, "%s: %s\n", module, text);
   if (level == LOG_FATAL) std::abort();
+}
+
+// The keyboard is controller 1 besides whatever is plugged in.
+static void bind_keyboard() {
+  using aurora::binding::Binding;
+  using aurora::binding::PhysicalInput;
+  const auto& c = aurora::pad::controls();
+  std::vector<Binding> keys;
+  const auto key = [&](SDL_Scancode code, aurora::binding::ControlId target, float scale = 1.f) {
+    keys.push_back(Binding{.input = PhysicalInput{.control = PhysicalInput::Key{code}}, .target = target, .scale = scale});
+  };
+  key(SDL_SCANCODE_Z, c.a), key(SDL_SCANCODE_X, c.b), key(SDL_SCANCODE_C, c.y), key(SDL_SCANCODE_V, c.x), key(SDL_SCANCODE_S, c.z);
+  key(SDL_SCANCODE_A, c.l), key(SDL_SCANCODE_A, c.triggerL), key(SDL_SCANCODE_D, c.r), key(SDL_SCANCODE_D, c.triggerR);
+  key(SDL_SCANCODE_RETURN, c.start);
+  key(SDL_SCANCODE_LEFT, c.leftX, -1), key(SDL_SCANCODE_RIGHT, c.leftX), key(SDL_SCANCODE_DOWN, c.leftY, -1), key(SDL_SCANCODE_UP, c.leftY);
+  key(SDL_SCANCODE_J, c.rightX, -1), key(SDL_SCANCODE_L, c.rightX), key(SDL_SCANCODE_K, c.rightY, -1), key(SDL_SCANCODE_I, c.rightY);
+  key(SDL_SCANCODE_F, c.left), key(SDL_SCANCODE_H, c.right), key(SDL_SCANCODE_G, c.down), key(SDL_SCANCODE_T, c.up);
+  aurora::pad::set_default_keyboard_bindings(0, std::move(keys));
 }
 
 int main(int argc, char** argv) {
@@ -31,6 +51,7 @@ int main(int argc, char** argv) {
     config.surface.scale = 1;
   }
   aurora_initialize(argc, argv, &config);
+  if (!std::getenv("FZGX_HEADLESS")) bind_keyboard();
   port_start_frames();
   port_run_game();
   aurora_shutdown();
