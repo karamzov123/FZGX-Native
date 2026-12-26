@@ -149,23 +149,25 @@ static BOOL hex_size(const char *digits, int count, u32 *size) {
  * first racers, four events and REPLAY_INPUT_MAX inputs, and does not look where the file ends. */
 static BOOL replay_is_sound(const u8 *data, u32 size) {
     u64 at = 8, end = size * 8ull;
-    u32 version, racers, events, inputs, humans = 0, i;
+    u32 version, racers, events, inputs, place, taken = 0, humans = 0, i;
 #define BITS(count) ({ u32 v = 0; int n; for (n = 0; n < (count); n++, at++) v = v << 1 | (at < end && data[at >> 3] >> (at & 7) & 1); v; })
     if (size > 0x8C000) return FALSE;                   /* the game's buffer */
     version = BITS(7);
     at += 6 + 32 + 32;
     racers = BITS(5);
     at += 3 + 2 + 1 + 7;
-    if (racers < 1 || racers > 30) return FALSE;
+    if (version < 3 || racers < 1 || racers > 30) return FALSE;     /* the USA game writes version 5 */
     for (i = 0; i < racers; i++) {
         u32 human = BITS(1);
         if (BITS(6) >= CAR_PLAYER_MADE + 4) return FALSE;
-        if (version >= 3 && BITS(5) >= 30) return FALSE;
-        at += version >= 2 ? 7 : 0;
+        place = BITS(5);                                /* on the grid: each once */
+        if (place >= racers || taken >> place & 1) return FALSE;
+        taken |= 1u << place;
+        at += 7;
         if (!human) continue;
         if (i >= 4) return FALSE;
         humans++;
-        at += 2 + (version < 2 ? 7 : 0);
+        at += 2;
         if (BITS(1)) at += 0x81C0 * 8;                  /* a MachineRecord */
     }
     at += humans * (version >= 4 ? 3 : 2) + (version >= 5 ? 20 : 0);

@@ -261,6 +261,17 @@ u32 SIProbe(s32 port) { return s_connected[port & 3] ? 0x09000000 : 8; }
 u32 port_PADRead(u8* out) {
   PADStatus status[4] = {};
   const u32 result = PADRead(status);
+  static const bool trace = std::getenv("FZGX_TRACE_PAD");
+  static PADStatus last[4];
+  for (int i = 0; trace && i < 4; ++i) {               // FZGX_TRACE_PAD=1: each button, large stick and trigger change
+    const PADStatus &a = status[i], &b = last[i];
+    const auto far = [](int x, int y) { return x - y > 24 || y - x > 24; };
+    if (a.err == b.err && a.button == b.button && !far(a.stickX, b.stickX) && !far(a.stickY, b.stickY) && !far(a.substickX, b.substickX) &&
+        !far(a.substickY, b.substickY) && !far(a.triggerLeft, b.triggerLeft) && !far(a.triggerRight, b.triggerRight)) continue;
+    std::fprintf(stderr, "pad %d err %d buttons %04x stick %d,%d c %d,%d triggers %d,%d\n", i + 1, a.err, a.button, a.stickX, a.stickY,
+                 a.substickX, a.substickY, a.triggerLeft, a.triggerRight);
+    last[i] = a;
+  }
   if (scripted(status[0])) for (int i = 1; i < 4; ++i) status[i].err = -1;
   for (int i = 0; i < 4; ++i) {
     std::memcpy(out + i * kPadSize, &status[i], kPadSize);
