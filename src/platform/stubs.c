@@ -16,16 +16,8 @@ void *CARDGetDiskID(s32 card) { return disk_id; }
 u16 __CARDGetFontEncode(void) { return 0; }
 u16 __CARDSetFontEncode(u16 encode) { return 0; }
 
-/* Sound output: silent until milestone 5. The callback runs, because the game waits for it. */
 #define NOTHING(name) s32 name(void) { return 0; }
-static void (*ax_callback)(void);
-void AXRegisterCallback(void (*callback)(void)) { ax_callback = callback; }
-void port_sound_frame(void) { if (ax_callback) ax_callback(); }
-void *AXAcquireVoice(void) { return 0; }
-NOTHING(AXClearUnreadBytes) NOTHING(AXFreeVoice) NOTHING(AXGetMode) NOTHING(AXGetProfile) NOTHING(AXInit) NOTHING(AXInitProfile)
-NOTHING(AXQuit) NOTHING(AXRegisterAuxACallback) NOTHING(AXRegisterAuxBCallback) NOTHING(AXSetMode) NOTHING(AXSetVoiceAddr)
-NOTHING(AXSetVoiceAdpcm) NOTHING(AXSetVoiceAdpcmLoop) NOTHING(AXSetVoiceItdOn) NOTHING(AXSetVoiceItdTarget) NOTHING(AXSetVoicePriority)
-NOTHING(AXSetVoiceSrc) NOTHING(AXSetVoiceSrcRatio) NOTHING(AXSetVoiceSrcType) NOTHING(AXSetVoiceState)
+/* The console's stream from the disc; the game does not use it. */
 NOTHING(AIInit) NOTHING(AISetStreamVolLeft) NOTHING(AISetStreamVolRight)
 
 /* Steering wheels: none. */

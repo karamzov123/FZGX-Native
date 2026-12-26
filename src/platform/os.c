@@ -21,7 +21,8 @@
 #define ARENA_SIZE 0x10000000
 
 u32 __OSBusClock = BUS_CLOCK, __OSCoreClock = BUS_CLOCK * 3;
-void port_sound_frame(void);
+void port_sound_frame(void);     /* sound.c */
+int port_sound_queued(void);     /* gx_bridge.cpp: milliseconds, or -1 without a device */
 
 /* ---- threads ---- */
 enum { FREE, READY, RETRACE, QUEUE, DONE };
@@ -221,6 +222,14 @@ OSTime OSGetTime(void) {
 }
 OSTick OSGetTick(void) { return (OSTick)OSGetTime(); }
 
+/* The sound library works in steps of 5 ms. With a sound device, as many as keep 40 ms in its queue; otherwise as many as fit. */
+static void sound_frames(void) {
+    static u64 done;
+    int queued = port_sound_queued(), i;
+    if (queued >= 0) for (i = 0; i < 10 && queued < 40; i++, queued += 5) port_sound_frame();
+    else for (; done * 5 * (TICKS_PER_SECOND / 1000) < retraces * TICKS_PER_RETRACE; done++) port_sound_frame();
+}
+
 void port_next_retrace(void) {
     int i, nested = in_callback;
     if (!fixed_clock) {
@@ -238,7 +247,7 @@ void port_next_retrace(void) {
     in_callback = 1;
     if (before_retrace) before_retrace(retraces);
     if (after_retrace) after_retrace(retraces);
-    for (i = 0; i < 3; i++) port_sound_frame();      /* every 5 ms on the console */
+    sound_frames();
     in_callback = nested;
     for (i = 0; i < THREADS; i++)
         if (threads[i].state == RETRACE) threads[i].state = READY;
@@ -300,7 +309,8 @@ u32 mmu_initialized;
 void mmu_init(void) {}
 
 /* ---- auxiliary memory: the console's 16 MB, and 48 more for the file cache (game.c) ---- */
-static u8 aram[0x4000000] __attribute__((aligned(32)));
+u8 port_aram[0x4000000] __attribute__((aligned(32)));
+const u32 port_aram_size = sizeof port_aram;
 static u32 aram_free = 0x4000, aram_blocks[64], aram_count;
 static ARCallback aram_callback;
 u32 ARInit(u32 *stack, u32 count) { return 0x4000; }
@@ -310,9 +320,9 @@ ARCallback ARRegisterDMACallback(ARCallback c) { ARCallback old = aram_callback;
 u32 ARGetDMAStatus(void) { port_poll(); return 0; }
 static void aram_done(void *unused, s32 result) { if (aram_callback) aram_callback(); }
 void ARStartDMA(u32 type, uintptr_t memory, u32 at, u32 size) {
-    if (at > sizeof aram || size > sizeof aram - at) OSPanic(__FILE__, __LINE__, "ARAM %x + %x", at, size);
-    if (type == 0) memcpy(aram + at, (void *)memory, size);
-    else memcpy((void *)memory, aram + at, size);
+    if (at > sizeof port_aram || size > sizeof port_aram - at) OSPanic(__FILE__, __LINE__, "ARAM %x + %x", at, size);
+    if (type == 0) memcpy(port_aram + at, (void *)memory, size);
+    else memcpy((void *)memory, port_aram + at, size);
     port_finish(aram_done, NULL, 0);
 }
 

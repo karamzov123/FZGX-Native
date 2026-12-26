@@ -51,8 +51,8 @@ target_link_libraries(carview PRIVATE gx_bridge aurora::core aurora::gx aurora::
 # ---- the game ----
 file(GLOB_RECURSE GAME_DOL RELATIVE ${FZGX} CONFIGURE_DEPENDS ${FZGX}/src/dol/*.c)
 # Replaced by Aurora, src/platform or the C library.
-list(FILTER GAME_DOL EXCLUDE REGEX "^src/dol/(os|gx|dvd|card|pad|si|exi|vi|ai|ar|dsp|perf|db|base|trk|odemuexi2|amcstubs|odenotstub|runtime|ax)/")
-list(FILTER GAME_DOL EXCLUDE REGEX "^src/dol/(__mem|__start|__va_arg|fstload|misc_io|nubinit|qsort|av/mmu)\\.c$")
+list(FILTER GAME_DOL EXCLUDE REGEX "^src/dol/(os|gx|dvd|card|pad|si|exi|vi|ai|ar|dsp|perf|db|base|trk|odemuexi2|amcstubs|odenotstub|runtime)/")
+list(FILTER GAME_DOL EXCLUDE REGEX "^src/dol/(__mem|__start|__va_arg|fstload|misc_io|nubinit|qsort|av/mmu|ax/AXOut)\\.c$")
 list(APPEND GAME_DOL src/dol/os/heap.c src/dol/ar/arq.c src/dol/runtime/rand.c
   src/dol/runtime/ctype.c src/dol/runtime/float.c src/dol/runtime/ansi_fp.c
   src/dol/runtime/mbstring.c)
@@ -66,7 +66,7 @@ file(CONFIGURE OUTPUT ${FZGX_GENERATED}/assets/boot_picture_image.inc CONTENT "0
 add_library(game_core OBJECT ${GAME_DOL})
 add_library(game_main OBJECT ${GAME_MAIN})
 target_compile_definitions(game_main PRIVATE _prolog=main_rel_prolog _epilog=main_rel_epilog)
-add_library(platform_game OBJECT src/platform/os.c src/platform/disc.c src/platform/modules.c src/platform/game.c src/platform/stubs.c src/platform/gx_game.c)
+add_library(platform_game OBJECT src/platform/os.c src/platform/disc.c src/platform/modules.c src/platform/game.c src/platform/stubs.c src/platform/sound.c src/platform/gx_game.c)
 foreach(_lib game_core game_main platform_game)
   target_link_libraries(${_lib} PRIVATE game_flags)
 endforeach()
@@ -95,6 +95,6 @@ foreach(_m car_colchg customize interview movie movie_module option pilotpoint p
   list(APPEND MODULE_OBJECTS ${CMAKE_CURRENT_BINARY_DIR}/${_m}.module.o)
 endforeach()
 
-add_executable(fzgx src/platform/main.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> ${MODULE_OBJECTS})
+add_executable(fzgx src/platform/main.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> ${MODULE_OBJECTS})
 target_link_libraries(fzgx PRIVATE gx_bridge aurora::core aurora::gx aurora::vi aurora::pad)
 target_link_options(fzgx PRIVATE -no-pie -Wl,--gc-sections)
