@@ -9,6 +9,7 @@
 #define GXGetTexObjHeight port_GXGetTexObjHeight
 #define GXGetTexObjFmt port_GXGetTexObjFmt
 #define GXGetTexObjData port_GXGetTexObjData
+#define GXGetTexObjAll port_GXGetTexObjAll
 #define GXGetTexObjMipMap port_GXGetTexObjMipMap
 /* the game's two command buffers: commands go straight to Aurora here (video.c) */
 #define GXInitFifoBase port_GXInitFifoBase
@@ -26,3 +27,12 @@
 /* the console's generator: races depend on its sequence */
 #define rand game_rand
 #define srand game_srand
+#ifndef PORT_PLATFORM
+/* the console's formatting: it prints nothing for a NULL string, and the game counts on that */
+#define sprintf game_sprintf
+#define vsprintf game_vsprintf
+#define snprintf game_snprintf
+#define vsnprintf game_vsnprintf
+#define printf game_printf
+#define vprintf game_vprintf
+#endif

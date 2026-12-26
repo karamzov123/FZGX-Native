@@ -298,8 +298,8 @@ void OSInit(void) {
 u32 mmu_initialized;
 void mmu_init(void) {}
 
-/* ---- auxiliary memory: as large as twice the console's, because converted files are larger ---- */
-static u8 aram[0x2000000] __attribute__((aligned(32)));
+/* ---- auxiliary memory: the console's 16 MB, and 48 more for the file cache (game.c) ---- */
+static u8 aram[0x4000000] __attribute__((aligned(32)));
 static u32 aram_free = 0x4000, aram_blocks[64], aram_count;
 static ARCallback aram_callback;
 u32 ARInit(u32 *stack, u32 count) { return 0x4000; }

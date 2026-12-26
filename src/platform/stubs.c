@@ -50,7 +50,7 @@ char *OSGetFontWidth(char *text, s32 *width) { *width = 0; return text + 1; }
 /* Performance counters, the debugger, and modules (modules.c has its own loader). */
 NOTHING(PPCMfpmc1) NOTHING(PPCMfpmc2) NOTHING(PPCMfpmc3) NOTHING(PPCMfpmc4) NOTHING(PPCMtmmcr0) NOTHING(PPCMtmmcr1)
 NOTHING(GXClearGPMetric) NOTHING(GXReadGPMetric) NOTHING(GXResetWriteGatherPipe) NOTHING(MWTRACE)
-NOTHING(OSLink) NOTHING(OSUnlink) NOTHING(OSLinkFixed) NOTHING(ADXSTM_GetNumSctIbuf)
+NOTHING(__begin_critical_region) NOTHING(__end_critical_region) NOTHING(OSLink) NOTHING(OSUnlink) NOTHING(OSLinkFixed) NOTHING(ADXSTM_GetNumSctIbuf)
 
 /* GQR4 ^ GQR5 ^ GQR6 ^ GQR7 on the console: of the passwords that a machine makes for itself. */
 u32 password_get_console_hash(void) { return 0; }

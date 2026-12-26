@@ -15,15 +15,19 @@
 /* entry numbers count through the folders in order, a folder before what it holds, as on a disc */
 typedef struct { char *name; int parent, next, folder; u32 size; char *path; } Entry;
 static Entry *entries;
-static int entry_count, current_folder;
+static int entry_count, entry_room, current_folder;
 
 static int by_name(const struct dirent **a, const struct dirent **b) { return strcasecmp((*a)->d_name, (*b)->d_name); }
 
-static int add(const char *path, const char *name, int parent) {
+static void add(const char *path, const char *name, int parent) {
     struct stat info;
-    int self = entry_count++;
-    if (stat(path, &info)) return self;
-    if (self % 1024 == 0) entries = realloc(entries, (self + 1024) * sizeof *entries);
+    int self = entry_count;
+    if (stat(path, &info)) return;
+    if (self == entry_room) {
+        entries = realloc(entries, (entry_room += 1024) * sizeof *entries);
+        if (!entries) OSPanic(__FILE__, __LINE__, "out of memory");
+    }
+    entry_count++;
     entries[self] = (Entry){strdup(name), parent, self + 1, S_ISDIR(info.st_mode), (u32)info.st_size, strdup(path)};
     if (S_ISDIR(info.st_mode)) {
         struct dirent **list;
@@ -31,15 +35,13 @@ static int add(const char *path, const char *name, int parent) {
         for (i = 0; i < n; i++) {
             if (list[i]->d_name[0] != '.') {
                 char child[PATH_MAX];
-                snprintf(child, sizeof child, "%s/%s", path, list[i]->d_name);
-                add(child, list[i]->d_name, self);
+                if (snprintf(child, sizeof child, "%s/%s", path, list[i]->d_name) < (int)sizeof child) add(child, list[i]->d_name, self);
             }
             free(list[i]);
         }
         free(list);
         entries[self].next = entry_count;
     }
-    return self;
 }
 
 void DVDInit(void) {
@@ -96,6 +98,8 @@ static s32 read_file(DVDFileInfo *file, void *to, s32 length, s32 offset) {
     static int next;
     int i;
     ssize_t n;
+    if (offset < 0 || length < 0 || offset > file->length || (s64)offset + length >= (s64)file->length + 32)     /* as the SDK */
+        OSPanic(__FILE__, __LINE__, "%s: %d bytes at %d of %u", entries[file->startAddr].path, length, offset, file->length);
     for (i = 0; i < 8; i++)
         if (open_files[i].entry == file->startAddr && open_files[i].handle > 0) break;
     if (i == 8) {

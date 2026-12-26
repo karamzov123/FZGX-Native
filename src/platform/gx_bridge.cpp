@@ -73,6 +73,17 @@ u16 port_GXGetTexObjWidth(const PackedTexObj* p) { return static_cast<u16>(unpac
 u16 port_GXGetTexObjHeight(const PackedTexObj* p) { return static_cast<u16>(unpack(p).height()); }
 u32 port_GXGetTexObjFmt(const PackedTexObj* p) { return p->format; }
 void* port_GXGetTexObjData(const PackedTexObj* p) { return const_cast<void*>(p->data); }
+// The address comes back as the console's physical one; the caller adds 0x80000000 again, in 32 bits.
+void port_GXGetTexObjAll(const PackedTexObj* p, u32* image, u16* w, u16* h, u32* fmt, u32* s, u32* t, u8* mip) {
+  const GXTexObj_ obj = unpack(p);
+  *image = static_cast<u32>(reinterpret_cast<uintptr_t>(p->data)) - 0x80000000u;
+  *w = static_cast<u16>(obj.width());
+  *h = static_cast<u16>(obj.height());
+  *fmt = p->format;
+  *s = p->mode0 & 3;
+  *t = p->mode0 >> 2 & 3;
+  *mip = p->flags & 1;
+}
 u8 port_GXGetTexObjMipMap(const PackedTexObj* p) { return p->flags & 1; }
 
 // These two replace the game's (tools/weaken): the command would cut the list's address to 32 bits, and the cull mode lives in a

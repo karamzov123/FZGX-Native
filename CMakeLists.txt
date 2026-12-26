@@ -47,9 +47,10 @@ target_link_libraries(carview PRIVATE gx_bridge aurora::core aurora::gx aurora::
 file(GLOB_RECURSE GAME_DOL RELATIVE ${FZGX} CONFIGURE_DEPENDS ${FZGX}/src/dol/*.c)
 # Replaced by Aurora, src/platform or the C library.
 list(FILTER GAME_DOL EXCLUDE REGEX "^src/dol/(os|gx|dvd|card|pad|si|exi|vi|ai|ar|dsp|perf|db|base|trk|odemuexi2|amcstubs|odenotstub|runtime|ax)/")
-list(FILTER GAME_DOL EXCLUDE REGEX "^src/dol/(__mem|__start|__va_arg|fstload|locale|misc_io|nubinit|printf|qsort|av/mmu)\\.c$")
+list(FILTER GAME_DOL EXCLUDE REGEX "^src/dol/(__mem|__start|__va_arg|fstload|misc_io|nubinit|qsort|av/mmu)\\.c$")
 list(APPEND GAME_DOL src/dol/os/heap.c src/dol/ar/arq.c src/dol/runtime/rand.c
-  src/dol/runtime/ctype.c src/dol/runtime/float.c)
+  src/dol/runtime/ctype.c src/dol/runtime/float.c src/dol/runtime/ansi_fp.c
+  src/dol/runtime/mbstring.c)
 file(GLOB GAME_MAIN RELATIVE ${FZGX} CONFIGURE_DEPENDS ${FZGX}/src/rel/main_rel/*.c)
 list(REMOVE_ITEM GAME_MAIN src/rel/main_rel/relocation.c)
 list(TRANSFORM GAME_DOL PREPEND ${FZGX}/)
@@ -64,11 +65,14 @@ add_library(platform_game OBJECT src/platform/os.c src/platform/disc.c src/platf
 foreach(_lib game_core game_main platform_game)
   target_link_libraries(${_lib} PRIVATE game_flags)
 endforeach()
+target_compile_definitions(platform_game PRIVATE PORT_PLATFORM)
 target_compile_options(game_core PRIVATE -ffunction-sections)
 set_source_files_properties(${FZGX}/src/dol/av/game_main.c PROPERTIES COMPILE_DEFINITIONS main=game_console_main)
 target_compile_options(game_main PRIVATE -ffunction-sections)
 # functions that src/platform has its own versions of
 set_source_files_properties(${FZGX}/src/rel/main_rel/_prolog.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/prolog_prefix.h")
+
+set_source_files_properties(${FZGX}/src/rel/main_rel/load.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/load_prefix.h")
 
 # One object per module, its data in sections of its own, so that modules.c can make it fresh.
 set(MODULE_OBJECTS)

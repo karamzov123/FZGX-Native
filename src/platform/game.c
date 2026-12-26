@@ -30,3 +30,11 @@ void main_load_car_data(void) {
     if (!DVDOpen("/game/cardata.lz", &file) || file.length < sizeof(CarData)) OSPanic(__FILE__, __LINE__, "no car table");
     DVDReadPrio(&file, port_map((uintptr_t)CAR_DATA, OSRoundUp32B(file.length)), OSRoundUp32B(file.length), 0, 2);
 }
+
+/* Replaces the function of load.c. The file cache lies between the sound data and the captured pictures (0x704000 to 0xF23FFF);
+ * files are larger here, so it gets the auxiliary memory that the console does not have (os.c). */
+extern u32 load_aram_start, load_aram_end;
+void load_set_aram_range(u32 start, u32 end) {
+    load_aram_start = 0x1000000;
+    load_aram_end = 0x3FFFFFF;
+}
