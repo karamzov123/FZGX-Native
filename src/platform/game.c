@@ -5,6 +5,9 @@
 #include "dolphin/os_address.h"
 #include "game/language.h"
 #include "game/machine_parameters.h"
+#include "game/machine_record.h"
+#include "game/mode.h"
+#include "game/race_state.h"
 #include "game/main_rel/car_types.h"
 #include "game/main_rel/car_flags.h"
 
@@ -13,6 +16,15 @@ void game_main_init(void);
 void main_rel_prolog(void);
 extern s32 main_language;
 extern u8 boot_picture_image[0x8C000];
+extern u8 game_race_mode;
+extern u8 game_course_view_waiting_for_bgm;
+extern s16 game_submode;
+extern s32 game_submode_timer;
+int load_is_busy(void);
+int ghost_is_loading(void);
+void game_init_race_state(void *setup, u8 lap_count, u8 time_limit_laps, u8 course_or_cup, u8 next_game_mode, u8 racers, u32 flags);
+void game_set_player_entrants(u8 count, MachineEntrant *src);
+void game_set_demo_player_car_count(u8 value);
 BOOL DVDOpen(const char *path, DVDFileInfo *file);
 
 void port_run_game(void) {
@@ -26,11 +38,23 @@ void port_run_game(void) {
     main_rel_prolog();
 }
 
-/* Replaces the function of _prolog.c, which turns the table around in place; import_disc.py has done that already. */
+/* Replaces the function of _prolog.c, which turns the table around in place; import_disc.py has done that already, for a table at
+ * the console's address. Here it is an ordinary object: on that address the program's own memory lies at times. */
+static union { CarData data; u8 bytes[0x8000]; } car_table __attribute__((aligned(32)));
+extern CarData port_car_data __attribute__((alias("car_table")));
 void main_load_car_data(void) {
     DVDFileInfo file;
     if (!DVDOpen("/game/cardata.lz", &file) || file.length < sizeof(CarData)) OSPanic(__FILE__, __LINE__, "no car table");
-    DVDReadPrio(&file, port_map((uintptr_t)CAR_DATA, OSRoundUp32B(file.length)), OSRoundUp32B(file.length), 0, 2);
+    if (file.length > sizeof car_table) OSPanic(__FILE__, __LINE__, "the car table has %u bytes", file.length);
+    DVDReadPrio(&file, car_table.bytes, OSRoundUp32B(file.length), 0, 2);
+    CarData *cars = &car_table.data;
+    struct { MachineParameterRecord *records; int count; } parts[] = {{cars->machines, 41}, {cars->bodies, 25}, {cars->cockpits, 25}, {cars->boosters, 25}};
+    for (int i = 0; i < 4; ++i)
+        for (int k = 0; k < parts[i].count; ++k) {
+            const uintptr_t at = (uintptr_t)parts[i].records[k].name - 0x23800000;
+            if (at >= file.length) OSPanic(__FILE__, __LINE__, "car table: name %d of part %d at %lx", k, i, at);
+            parts[i].records[k].name = (char *)car_table.bytes + at;
+        }
 }
 
 /* Replaces the function of load.c. The file cache lies between the sound data and the captured pictures (0x704000 to 0xF23FFF);
@@ -41,13 +65,84 @@ void load_set_aram_range(u32 start, u32 end) {
     load_aram_end = 0x3FFFFFF;
 }
 
-/* For tests, once a frame: with FZGX_AUTODRIVE the computer drives player 1's car as soon as its engine runs. */
+/* For tests, once a frame:
+ * - FZGX_START="stage:mode:racers:machine" (e.g. "9:3:30:6" for Practice on stage 9,
+ *   "9:2:1:6" for Time Attack) boots straight into the race from the opening logos,
+ *   mirroring gx-forge's Dolphin direct-start patch.
+ * - FZGX_AUTODRIVE lets the computer drive player 1's car as soon as its engine runs. */
 void car_set_cpu_control(CarBody *car);
 CarBody *car_get_first_body(void);
 char *getenv(const char *name);
+static int parse_u32(const char **p, int *out) {
+    int v = 0, any = 0;
+    while (**p >= '0' && **p <= '9') {
+        v = v * 10 + (**p - '0');
+        (*p)++;
+        any = 1;
+    }
+    *out = v;
+    return any;
+}
+
+static void port_direct_start_frame(void) {
+    /* state: -3 = unparsed, -1 = disabled/done, -2 = race mode requested, >=0 = frames at title */
+    static int state = -3;
+    static int stage, mode, racers, machine;
+    if (state == -1) return;
+    if (state == -3) {
+        const char *spec = getenv("FZGX_START");
+        if (!spec || !parse_u32(&spec, &stage) || *spec++ != ':'
+            || !parse_u32(&spec, &mode) || *spec++ != ':'
+            || !parse_u32(&spec, &racers) || *spec++ != ':'
+            || !parse_u32(&spec, &machine)
+            || stage < 1 || stage > 50 || (mode != 2 && mode != 3) || racers < 1 || racers > 30 || machine < 0 || machine > 40) {
+            state = -1;
+            return;
+        }
+        state = 0;
+    }
+    /* Phase 1: once course view has finished preloading cars/ghosts, end it
+     * immediately through its normal exit path (game_course_view_exit ->
+     * SMD_GAME_RACE_START) so the player lands straight on the starting grid. */
+    if (state == -2) {
+        if (mode_current == MD_GAME && game_submode == SMD_GAME_COURSE_VIEW
+            && game_course_view_waiting_for_bgm == 0 && !load_is_busy() && ghost_is_loading() == 0) {
+            if (game_submode_timer > 1) {
+                game_submode_timer = 1;
+            }
+            state = -1;
+        }
+        return;
+    }
+
+    /* Phase 0: jump straight to MD_GAME on the first frame of MD_TITLE
+     * (after PACK0/common init, zero logo screen wait). */
+    if (mode_current == MD_TITLE && mode_next == -1 && mode_next_submode == -1) {
+        MachineEntrant entrant = {
+            .cleared_lead_byte = 0,
+            .car = (u8)machine,
+            .color = 1,
+            .emblem_count = 0,
+            .part_count = 0,
+            .cleared_byte = 0,
+            .name = { 'A', 'V', ' ', ' ', ' ' },
+            .balance = 0x32,
+        };
+        game_race_mode = (u8)mode;
+        game_init_race_state(NULL, 3, 1, (u8)stage, 1, (u8)racers, 0);
+        game_set_player_entrants(1, &entrant);
+        game_set_demo_player_car_count(1);
+        mode_next = MD_GAME;
+        mode_next_submode = -1;
+        state = -2;
+    }
+}
+
 void port_test_frame(void) {
     static int on = -1;
-    CarBody *car = car_get_first_body();
+    CarBody *car;
+    port_direct_start_frame();
+    car = car_get_first_body();
     if (on < 0) on = getenv("FZGX_AUTODRIVE") != 0;
     if (on && car && (car->flags & (BODY_RUNNING | BODY_CPU | BODY_CPU_CONTROL | BODY_FINISHED | BODY_ENERGY_OUT)) == BODY_RUNNING && car->port == 0) {
         car_set_cpu_control(car);

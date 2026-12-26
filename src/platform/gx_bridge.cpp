@@ -166,6 +166,7 @@ void save_pictures() {
 } // namespace
 
 extern "C" {
+static void capture_peeks();
 void port_start_frames() {
   if (const char* n = std::getenv("FZGX_PICTURES")) s_picture_every = std::atoi(n), s_stream = AuroraReadbackCreateStream();
   if (const char* n = std::getenv("FZGX_FRAMES")) s_last_frame = std::atoi(n);
@@ -191,6 +192,7 @@ void port_show_frame() {
   if (!s_show) return;
   s_show = false;
   ++s_frames;
+  capture_peeks();
   if (s_picture_every) {
     save_pictures();
     if (s_frames % s_picture_every == 0) {
@@ -223,17 +225,48 @@ void port_GXGetGPStatus(u8* over, u8* under, u8* read_idle, u8* command_idle, u8
   *over = *under = *breakpoint = 0;
   *read_idle = *command_idle = 1;
 }
-void GXPeekARGB(u16, u16, u32* color) { *color = 0; } // milestone 4: needs a readback
-void GXPeekZ(u16, u16, u32* z) { *z = 0xFFFFFF; }
+
+// ---- reading the picture: the sun and the lights ask whether something is in front of them (background_c.c) ----
+// The graphics card answers a frame or two later. A request is known by where its answer goes, and gets the latest answer for
+// that place. Until there is one the depth is 0, which the game takes for hidden and asks again.
+static AuroraReadbackStream s_peek_stream;
+static std::vector<AuroraReadbackPeekRequest> s_peeks;
+static bool s_no_peeks;     // this graphics card or its settings cannot: then nothing is ever in front
+
+static u32 peek(AuroraReadbackPeekKind kind, u16 x, u16 y, u64 key, u32 none) {
+  if (s_no_peeks) return none;
+  if (!s_peek_stream) s_peek_stream = AuroraReadbackCreateStream();
+  s_peeks.push_back({key, kind, x, y});
+  u32 value = 0;
+  AuroraReadbackDest dest{key, &value, sizeof value, GX_FALSE};
+  return AuroraReadbackGet(s_peek_stream, &dest, 1) && dest.found ? value : 0;
+}
+
+static const u32* s_depth_asked;    // the game asks for a point's color, into a variable of its own, right after its depth
+void GXPeekZ(u16 x, u16 y, u32* z) {
+  s_depth_asked = z;
+  *z = peek(AURORA_READBACK_PEEK_Z, x, y, reinterpret_cast<u64>(z), 0xFFFFFF);
+}
+void GXPeekARGB(u16 x, u16 y, u32* color) {
+  *color = peek(AURORA_READBACK_PEEK_ARGB, x, y, reinterpret_cast<u64>(s_depth_asked ? s_depth_asked : color) + 1, 0);
+  s_depth_asked = nullptr;
+}
+static void capture_peeks() {
+  if (s_peeks.empty()) return;
+  if (!AuroraReadbackCapturePeeks(s_peek_stream, s_peeks.data(), u32(s_peeks.size()))) s_no_peeks = true;
+  s_peeks.clear();
+}
 
 // ---- controllers: Aurora's state is 4 bytes longer ----
 constexpr size_t kPadSize = 12;
 
 // FZGX_INPUT="350:LEFT 360:A 900-1500:A+UP": port 1's buttons at a frame (held for 4) or from one frame to another; for tests.
-static bool scripted(PADStatus& s) {
+static bool scripted(PADStatus& s, int port) {      // FZGX_INPUT2 to 4: the same for the other ports
   struct Press { unsigned from, to; u16 buttons; s8 x, y; };
-  static std::vector<Press> script;
-  static const char* text = std::getenv("FZGX_INPUT");
+  static std::vector<Press> scripts[4];
+  static const char* const variables[] = {"FZGX_INPUT", "FZGX_INPUT2", "FZGX_INPUT3", "FZGX_INPUT4"};
+  std::vector<Press>& script = scripts[port];
+  const char* text = std::getenv(variables[port]);
   if (!text) return false;
   if (script.empty()) {
     static const struct { const char* name; u16 bit; } names[] = {{"LEFT", 1}, {"RIGHT", 2}, {"DOWN", 4}, {"UP", 8}, {"Z", 0x10}, {"R", 0x20},
@@ -281,7 +314,7 @@ u32 port_PADRead(u8* out) {
                  a.substickX, a.substickY, a.triggerLeft, a.triggerRight);
     last[i] = a;
   }
-  if (scripted(status[0])) for (int i = 1; i < 4; ++i) status[i].err = -1;
+  if (scripted(status[0], 0)) for (int i = 1; i < 4; ++i) if (!scripted(status[i], i)) status[i].err = -1;
   for (int i = 0; i < 4; ++i) {
     std::memcpy(out + i * kPadSize, &status[i], kPadSize);
     s_connected[i] = status[i].err != PAD_ERR_NO_CONTROLLER;

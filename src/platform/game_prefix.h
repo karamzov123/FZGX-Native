@@ -36,3 +36,6 @@
 #define printf game_printf
 #define vprintf game_vprintf
 #endif
+/* The table of machines, at a fixed address on the console (game.c). */
+extern struct CarData port_car_data;
+#define CAR_DATA (&port_car_data)
