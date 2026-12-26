@@ -22,6 +22,7 @@
 #include "port_region.h"
 #include "game/game_progress.h"
 #include "game/language.h"
+#include "game/save_data.h"
 
 #define BLOCK 0x2000
 #define BLOCKS 2043             /* of the largest card */
@@ -154,12 +155,26 @@ static void turn_replay(u8 *data, u32 size) {
 static void turn_contents(u8 *file, u32 size, BOOL console) {
     u8 *data = file + HEADER;
     int i;
-    if (file[2] == 1 && size >= HEADER + 0x59E0) turn_save(data, console);
+    if (file[2] == 1 && size >= HEADER + sizeof(SaveData)) turn_save(data, console);
     if (file[2] == 2 && size >= HEADER + 0x3EA8) turn_each(turn(data, "24xh2x2w2xh"), 1000, "4x2h2w");  /* GhostData */
     if (file[2] == 3 && size >= HEADER + 0x20700)
         for (i = 0; i < 4; i++) data = turn_machine(data);
     if (file[2] == 5) turn_replay(data, size - HEADER);
     /* 4, emblems, are pixels */
+}
+
+/* The save has settings the game looks things up by without a check: which camera, which button for the view, which language.
+ * One of them out of range is no reason to lose the save, so it goes back to its default. In the host's order. */
+static void mend_save(SaveData *save) {
+    GameProgress *progress = (GameProgress *)save->scrambled;
+    u32 key = progress->scramble_key;
+    int i;
+    for (i = 0; i < 4 * 3; i++) save->pad_cfg[i / 3][i % 3].axis_bindings[3] &= 0x83FF;     /* ten buttons, and "none" */
+    scramble(save->scrambled, key);
+    if (progress->extra.view_preset > 5) progress->extra.view_preset = 1;
+    if (progress->extra.language > LANGUAGE_ITALIAN) progress->extra.language = LANGUAGE_ENGLISH;
+    for (i = 0; i < 3; i++) progress->story[i].chapters_owned &= 0xFFC0;    /* ten; with all 16 bits the game starts Story over each time */
+    scramble(save->scrambled, key);
 }
 
 /* A file between the disk and memory. `serial`: what the game's own file has to name as its card, when it comes from the disk. */
@@ -170,6 +185,7 @@ static void convert(u8 *file, u32 size, BOOL console, const u64 *serial) {
     if (console) stored = __builtin_bswap16(stored);
     right = stored == now;
     turn_contents(file, size, console);
+    if (console && file[2] == 1 && size >= HEADER + sizeof(SaveData)) mend_save((SaveData *)(file + HEADER));
     if (serial && right && file[2] == 1) {
         static const u16 place[4] = {0x1A0, 0x5520, 0, 6};
         int i;
@@ -279,22 +295,10 @@ static BOOL replay_is_sound(u8 *data, u32 size) {
     return b.at <= b.end;
 }
 
-/* The European game takes its language from the save, and all its texts by that number. */
-static BOOL save_is_sound(const u8 *save) {
-#if VERSION == VERSION_PAL
-    static GameProgress progress;
-    memcpy(&progress, save + 0x1C0, sizeof progress);
-    scramble((u8 *)&progress, word(save + 0x1C0 + 0x60, FALSE));
-    return progress.extra.language <= LANGUAGE_ITALIAN;
-#else
-    return TRUE;
-#endif
-}
-
 static BOOL is_sound(const char *name, u8 *file, u32 size) {
     u32 room = size - HEADER, inside;
     if (name[31]) return FALSE;
-    if (strncmp(name, "f_zero.", 7) == 0) return file[2] == 1 && room >= 0x59E0 && save_is_sound(file + HEADER);
+    if (strncmp(name, "f_zero.", 7) == 0) return file[2] == 1 && room >= sizeof(SaveData);
     if (strncmp(name, "fzg", 3) == 0) return file[2] == 2 && room >= sizeof(GhostData) && ghost_is_sound(file + HEADER);
     if (strncmp(name, "fzc", 3) == 0) return file[2] == 3 && room >= 4 * sizeof(MachineRecord) && garage_is_sound(file + HEADER);
     if (strncmp(name, "fze", 3) == 0) return file[2] == 4 && hex_size(name + 3, 5, &inside) && inside == 0x2000 && inside <= room;

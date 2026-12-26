@@ -219,13 +219,15 @@ def sound_bank(data):
                 zones = region + (0x10 if late else 0xC)
                 if late:
                     swap('H', region + 8, end)
-                for k in range(6):
-                    count, offset = data[zones + 2 * k], data[zones + 1 + 2 * k]
-                    for z in range(count + 1):      # the driver may use the one behind the last
+                # The driver may use the entry behind the last. That can be the first of the next list, which knows better what it is.
+                for extra in (False, True):
+                    for k in range(6):
+                        count, offset = data[zones + 2 * k], data[zones + 1 + 2 * k]
                         layout = '2BHh' if k == 3 else '2Bh'            # the pitch needs more bits
-                        at = zones + offset + struct.calcsize('>' + layout) * z
-                        if at + struct.calcsize('>' + layout) <= region + data[region]:
-                            swap(layout, at, end)
+                        for z in (count,) if extra else range(count):
+                            at = zones + offset + struct.calcsize('>' + layout) * z
+                            if at + struct.calcsize('>' + layout) <= region + data[region]:
+                                swap(layout, at, end)
                 region += data[region]
 
     if effects:                 # whole numbers up to the next section
@@ -328,6 +330,9 @@ def one(job):
     return name, None, time.time() - start
 
 
+FORMAT = 2      # of the folder as a whole; first_start.cpp has the same number, and asks for the disc again when a folder has a lower one
+
+
 def main():
     if len(sys.argv) < 3:
         sys.exit(__doc__)
@@ -346,6 +351,8 @@ def main():
                 bad += 1
                 print(f'{name}: {error}')
     print(f'{len(jobs) - bad} of {len(jobs)} files written to {out}; slowest {max(slow)}')
+    if not bad and not pattern:
+        pathlib.Path(out, 'port', 'format').write_text(f'{FORMAT}\n')
     sys.exit(bad != 0)
 
 

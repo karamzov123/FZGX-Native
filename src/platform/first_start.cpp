@@ -36,16 +36,27 @@ void set_variable(const char* name, const std::string& text) {
 
 bool is_game(const fs::path& folder) { return fs::is_directory(folder / "init") && fs::is_directory(folder / "port"); }
 
+// Of what tools/import_disc.py writes (FORMAT there). It goes up when files that were prepared earlier are wrong.
+constexpr int kFormat = 2;
+bool is_current(const fs::path& folder) {
+  int format = 0;
+  if (FILE* file = std::fopen((folder / "port/format").string().c_str(), "r")) {
+    if (std::fscanf(file, "%d", &format) != 1) format = 0;
+    std::fclose(file);
+  }
+  return is_game(folder) && format >= kFormat;
+}
+
 [[noreturn]] void give_up(const std::string& text) {
   std::fprintf(stderr, "%s\n", text.c_str());
   if (!std::getenv("FZGX_HEADLESS")) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "F-Zero GX", text.c_str(), nullptr);
   std::exit(1);
 }
 
-std::string ask() {
+std::string ask(bool again) {
   if (std::getenv("FZGX_HEADLESS") || !SDL_InitSubSystem(SDL_INIT_VIDEO)) return {};
   SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "F-Zero GX",
-      (std::string("Choose your disc image of the ") + region().name + " version (.iso, .gcm or .rvz).\nIts files are prepared once, which takes a few seconds.").c_str(), nullptr);
+      (std::string(again ? "This version of the port prepares the game's files better than before, so it has to do it again.\n" : "") + std::string("Choose your disc image of the ") + region().name + " version (.iso, .gcm or .rvz).\nIts files are prepared, which takes a few seconds.").c_str(), nullptr);
   static std::atomic<int> state;
   static std::string chosen;
   static const SDL_DialogFileFilter filter[] = {{"Disc images", "iso;gcm;rvz;wia;ciso;gcz"}, {"All files", "*"}};
@@ -110,9 +121,11 @@ void find_game_files(int argc, char** argv) {
   const char* named = std::getenv("FZGX_DISC");
   const fs::path folder = named ? fs::path(named) : fs::is_directory(region().folder) ? fs::path(region().folder) : home / region().folder;
   std::string image = argc > 1 && argv[1][0] != '-' ? argv[1] : "";
-  if (image.empty() && !is_game(folder)) image = ask();
+  if (image.empty() && !is_current(folder)) image = ask(is_game(folder));
   if (image.empty() && !is_game(folder)) give_up("No game files. Start it with your disc image: " + std::string(region().program) + " path/to/game.iso");
-  if (!image.empty() && !is_game(folder)) {
+  if (image.empty() && !is_current(folder))
+    std::fprintf(stderr, "%s was prepared by an older version, and some sounds in it are wrong. Start with your disc image to prepare it again.\n", folder.string().c_str());
+  if (!image.empty() && !is_current(folder)) {
     if (!fs::exists(image)) give_up(image + " does not exist");
     fs::path plain = image;
     const std::string kind = plain.extension().string();
@@ -128,7 +141,7 @@ void find_game_files(int argc, char** argv) {
       if (packed) fs::remove(unpacked);
       give_up(wrong);
     }
-    std::printf("Preparing the game's files, once\n");
+    std::printf("Preparing the game's files\n");
     const std::string program = python(), script = tool().string(), from = plain.string(), to = fresh.string();
     const char* command[] = {program.c_str(), script.c_str(), from.c_str(), to.c_str(), nullptr};
     int result = -1;
@@ -138,7 +151,11 @@ void find_game_files(int argc, char** argv) {
     }
     if (packed) fs::remove(unpacked);
     if (result != 0) give_up("The game's files could not be prepared. It needs 2 GB of space and Python 3; the terminal says more.");
+    const fs::path old = folder.string() + ".old";
+    const bool again = is_game(folder);
+    if (again) fs::rename(folder, old);
     fs::rename(fresh, folder);
+    if (again) fs::remove_all(old);
   }
   set_variable("FZGX_DISC", folder.string());
 #ifdef _WIN32
