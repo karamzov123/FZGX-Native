@@ -21,6 +21,11 @@ file(CONFIGURE OUTPUT ${FZGX_GENERATED}/sdk_addresses.h CONTENT "${_header}" @ON
 add_library(game_flags INTERFACE)
 target_include_directories(game_flags INTERFACE ${FZGX}/include ${FZGX_GENERATED})
 target_compile_definitions(game_flags INTERFACE BUILD_VERSION=0 VERSION_GFZE01)
+option(FZGX_CHECK "report divisions by zero, NULL accesses and indexes out of bounds in the game's code" OFF)
+if(FZGX_CHECK)
+  add_compile_options($<$<COMPILE_LANGUAGE:C>:-fsanitize=integer-divide-by-zero,null,bounds>)
+  add_link_options(-fsanitize=undefined)
+endif()
 target_compile_options(game_flags INTERFACE -ffreestanding -fno-strict-aliasing -fno-common -fwrapv -fno-pie -w
   -include ${CMAKE_SOURCE_DIR}/src/platform/game_prefix.h)
 
