@@ -1,12 +1,14 @@
 // fzgx [DISC IMAGE]: opens the window and runs the game.
 //   FZGX_DISC=folder       the prepared files (default: ./disc, then ~/.local/share/fzgx/disc)
 //   FZGX_SAVES=folder      memory cards, card_a and card_b in it (default: ~/.local/share/fzgx)
+//   FZGX_MODS=folder       the mods (default: ~/.local/share/fzgx/mods)
 //   FZGX_HEADLESS=1        no window
 //   FZGX_FIXED_CLOCK=1     time follows the frames, as fast as they come: two runs are the same
 //   FZGX_SET="shape=2 scale=3"    settings for this run (settings.cpp has the names); they are not saved
 //   FZGX_INLINE=1          draw commands are read on the game's thread, not one of their own
 //   FZGX_D3D12=1           Direct3D 12 on Windows, not Vulkan
 //   FZGX_FRAMES=N, FZGX_PICTURES=N, FZGX_TRACE_DISC=1, FZGX_TRACE_TIME=1    for tests
+#include <SDL3/SDL_hints.h>
 #include <aurora/aurora.h>
 #include <aurora/pad.hpp>
 #include "first_start.hpp"
@@ -55,7 +57,11 @@ int main(int argc, char** argv) {
   config.windowWidth = 1280;
   config.windowHeight = 720;
   settings::load(config);
+  if (settings::mods()) find_mods();
   if (std::getenv("FZGX_HEADLESS")) {
+    // A test must not take the player's controller: one that crashes would leave its motor running.
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
+    SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT, "0x0000/0x0000");
     config.surface.type = AURORA_SURFACE_HEADLESS;
     config.surface.width = 640;
     config.surface.height = 480;
