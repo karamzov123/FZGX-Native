@@ -4,6 +4,7 @@
  * thread: a thread runs until it waits, and callbacks ("interrupts") only run in port_poll and while everything waits. */
 #include "host.h"
 #include "port.h"
+#include "minmax.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -18,6 +19,7 @@
 
 u32 __OSBusClock = BUS_CLOCK, __OSCoreClock = BUS_CLOCK * 3;
 void port_sound_frame(void);     /* sound.c */
+int port_sound_commands_full(void);
 int port_sound_missing(void);    /* sound_out.cpp: milliseconds to make now, or -1 without a device */
 
 /* ---- threads ---- */
@@ -166,10 +168,22 @@ s32 OSEnableScheduler(void) {
 /* Nothing interrupts here, but work that finished in between is reported when they are turned on again: some loops wait
  * for a flag that only a callback clears, and ask nothing. */
 static BOOL interrupts = TRUE;
+static u64 sound_steps;     /* made so far */
+#define SOUND_STEP (TICKS_PER_SECOND / 200)
+static s64 sound_allowed;   /* with a sound device: ticks of sound that may be made now */
 BOOL OSDisableInterrupts(void) { BOOL before = interrupts; interrupts = FALSE; return before; }
 BOOL OSRestoreInterrupts(BOOL level) {
     BOOL before = interrupts;
     interrupts = level;
+    /* The sound driver holds 64 commands and forgets what comes on top. On the console a step every 5 ms empties them in the
+     * middle of the game's work, which here is done in less time than that. */
+    if (level && !in_callback && port_sound_commands_full()) {
+        in_callback = 1;
+        port_sound_frame();
+        sound_steps++;
+        sound_allowed -= SOUND_STEP;
+        in_callback = 0;
+    }
     if (level) port_poll();
     return before;
 }
@@ -218,7 +232,7 @@ OSTime OSGetTime(void) {
 /* The sound library works in steps of 5 ms. With a sound device, as many as it is short of; otherwise as many as
  * the clock has passed. */
 static void sound_frames(void) {
-    static u64 first, done, last;
+    static u64 first, last;
     static int trace = -1;
     if (trace < 0) trace = getenv("FZGX_TRACE_SOUND") != NULL;      /* =1: whenever the sound had to wait long for the game */
     if (trace) {
@@ -226,13 +240,23 @@ static void sound_frames(void) {
         if (last && ms > 25) fprintf(stderr, "sound waited %d ms before frame %u\n", (int)ms, retraces);
         last = at;
     }
-    static u64 delivered;
+    static u64 delivered, asked;
     int missing = port_sound_missing();
-    /* The game may be waiting for the interrupt of the next step: a device that takes nothing must not stop it. */
-    if (missing > 0 || host_ticks() - delivered > TICKS_PER_SECOND / 10) delivered = host_ticks();
-    else if (missing == 0) return;
-    if (missing >= 0) for (missing = missing ? missing : 5; missing > 0; missing -= 5) port_sound_frame();
-    else for (first = first ? first : now(); done * 5 * (TICKS_PER_SECOND / 1000) < now() - first; done++) port_sound_frame();
+    if (missing >= 0) {
+        const u64 at = host_ticks();
+        /* Music plays from a ring of 128 ms, which the game fills once a frame. After a pause, or with a device that takes much at
+         * once, steps come a quarter faster than normal and at most five together, or the music would overtake what is in the ring. */
+        sound_allowed = MIN(sound_allowed + (s64)(at - asked) * 5 / 4, 5 * SOUND_STEP);
+        asked = at;
+        /* The game may be waiting for the interrupt of the next step: a device that takes nothing must not stop it. */
+        if (missing == 0 && at - delivered > TICKS_PER_SECOND / 10) missing = 5;
+        for (; missing > 0 && sound_allowed >= SOUND_STEP; missing -= 5) {
+            port_sound_frame();
+            sound_allowed -= SOUND_STEP;
+            delivered = at;
+        }
+    }
+    else for (first = first ? first : now(); sound_steps * 5 * (TICKS_PER_SECOND / 1000) < now() - first; sound_steps++) port_sound_frame();
 }
 
 /* The game waits for the sound interrupt in a loop that only looks at the clock. */

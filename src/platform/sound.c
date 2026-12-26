@@ -7,6 +7,7 @@
 #include <string.h>
 #include "dolphin/ax.h"
 #include "dol/sound_mode.h"
+#include "sasnd/sasnd.h"
 
 enum { SAMPLES = 160, MS = 32 };
 typedef struct Bus { s32 l[SAMPLES], r[SAMPLES], s[SAMPLES]; } Bus;     /* the layout of the library's effect buffers */
@@ -214,6 +215,12 @@ void __AXOutInit(void) {
 }
 void __AXOutQuit(void) { started = 0; frame_callback = NULL; }
 void AXRegisterCallback(void (*callback)(void)) { frame_callback = callback; }
+
+/* Whether the driver's queue of 64 commands is nearly full and a step would empty it. */
+extern s8 sound_ax_update_is_enabled;
+int port_sound_commands_full(void) {
+    return started && frame_callback && sound_ax_update_is_enabled && sndState && sndState->ready == 1 && sndState->inCount >= 48;
+}
 
 /* Every 5 ms: __AXOutNewFrame. */
 void port_sound_frame(void) {

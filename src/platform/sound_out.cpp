@@ -35,11 +35,17 @@ extern "C" {
 int port_sound_missing() {
   open_sound();
   if (!s_sound) return -1;
-  const int queued = SDL_GetAudioStreamQueued(s_sound) / (4 * 32);
-  if (s_playing && queued == 0) {
-    s_wanted = std::min(s_wanted + 20, kMostWanted);
-    if (std::getenv("FZGX_TRACE_SOUND")) std::fprintf(stderr, "sound ran out, now %d ms ahead (%.1f s)\n", s_wanted, SDL_GetTicks() / 1000.0);
-    s_playing = false;
+  int queued = SDL_GetAudioStreamQueued(s_sound) / (4 * 32);
+  if (queued == 0) {
+    if (s_playing) {
+      s_wanted = std::min(s_wanted + 20, kMostWanted);
+      if (std::getenv("FZGX_TRACE_SOUND")) std::fprintf(stderr, "sound ran out, now %d ms ahead (%.1f s)\n", s_wanted, SDL_GetTicks() / 1000.0);
+      s_playing = false;
+    }
+    // Silence, not many steps at once: the music would run past what the game has loaded of it (see sound_frames).
+    static const int16_t silence[kMostWanted * 32 * 2] = {};
+    SDL_PutAudioStreamData(s_sound, silence, s_wanted * 32 * 4);
+    queued = s_wanted;
   }
   return std::max(s_wanted - queued, 0);
 }
