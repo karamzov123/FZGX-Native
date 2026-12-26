@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""import_disc.py ISO OUT [REGEX]: unpack your own disc image into the folder the port reads.
+
+The game's files are big-endian and hold 32-bit offsets that the game turns into pointers. This rewrites them once for a
+64-bit little-endian machine, also inside archives and .lz files, so that the game's own loaders can use them as they are.
+Streams (.adx .ahx .sfd), texts and pixels stay as they are. Nothing of the result may be shared: it is the game's data."""
+import concurrent.futures as cf, os, pathlib, re, struct, sys, time
+R = pathlib.Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(R / 'extern/fzgx/tools'), str(R / 'extern/fzgx/tools/consolidate')]
+import avlz, hostconv, hostmodel_convert as models
+
+
+def disc_files(image):
+    """{path: (offset, size)} of a GameCube disc image"""
+    with open(image, 'rb') as f:
+        head = f.read(0x440)
+        if head[:6] != b'GFZE01':
+            sys.exit(f'{image}: not the USA disc of F-Zero GX (GFZE01), but {head[:6]!r}')
+        offset, size = struct.unpack_from('>II', head, 0x424)
+        f.seek(offset)
+        table = f.read(size)
+    count, files, folders = struct.unpack_from('>I', table, 8)[0], {}, []
+    folders.append((count, ''))
+    for i in range(1, count):
+        name, start, size = struct.unpack_from('>3I', table, 12 * i)
+        while i >= folders[-1][0]:
+            folders.pop()
+        text = table[12 * count + (name & 0xFFFFFF):].split(b'\0', 1)[0].decode('latin1')
+        if name >> 24:
+            folders.append((size, f'{folders[-1][1]}{text}/'))
+        else:
+            files[folders[-1][1] + text] = start, size
+    return files
+
+
+def swapped(data, layout, start=0, count=None):
+    """`data` with `count` records of `layout` from `start` on turned around (default: as many as fit)"""
+    out, big = bytearray(data), struct.Struct('>' + layout)
+    if count is None:
+        count = (len(data) - start) // big.size
+    for at in range(start, start + count * big.size, big.size):
+        struct.pack_into('<' + layout, out, at, *big.unpack_from(data, at))
+    return bytes(out)
+
+
+def vehicle_setup(data):
+    """.fmi: CarFmi (game/main_rel/car_fmi.h): 8 burners from 0x40, joints from 0x208; the file can end early"""
+    out = bytearray(data)
+    for at in range(0x40, 0x200, 0x38):
+        if at + 0x38 <= len(data):
+            struct.pack_into('<4x13f', out, at, *struct.unpack_from('>4x13f', data, at))
+            out[at:at + 4] = data[at:at + 4]
+    for at in range(0x208, 0x320, 0x14):
+        if at + 12 <= len(data):
+            struct.pack_into('<3f', out, at, *struct.unpack_from('>3f', data, at))
+    return bytes(out)
+
+
+def lip_sync(data):
+    """.ltt: a count, then words with a 3-bit field above a 29-bit one; compilers here put the first field lowest"""
+    count = struct.unpack_from('>I', data)[0]
+    count = min(count, len(data) // 4 - 1)
+    words = struct.unpack_from(f'>{count}I', data, 4)
+    return struct.pack(f'<{count + 1}I', count, *(w >> 29 | (w << 3 & 0xFFFFFFFF) for w in words)) + data[4 + 4 * count:]
+
+
+def interview(data):
+    """dlg/*_int*.bin: 16 InterviewScript (game/interview_script.h); the last field becomes a 64-bit pointer"""
+    layout = '4h' + 'h18sf' * 5 + 'fh16shh18s2f128s'
+    size = struct.calcsize('>' + layout)
+    old, new = 16 * (size + 4), 16 * (size + 4 + 8)
+    out = bytearray()
+    for i in range(16):
+        at = i * (size + 4)
+        fields = struct.unpack_from('>' + layout, data, at)
+        text = struct.unpack_from('>I', data, at + size)[0]
+        out += struct.pack('<' + layout, *fields) + bytes(-size % 8) + struct.pack('<Q', text - old + 16 * (size + -size % 8 + 8))
+    return bytes(out) + data[old:]
+
+
+def archive(data):
+    """.arc: header and entries turned around, the files inside converted and moved to where they now fit"""
+    fst, _, _ = struct.unpack_from('>3I', data, 4)
+    count = struct.unpack_from('>I', data, fst + 8)[0]
+    names = fst + 12 * count
+    entries = [list(struct.unpack_from('>3I', data, fst + 12 * i)) for i in range(count)]
+    out = bytearray(swapped(data[:min([p for a, p, _ in entries if not a >> 24], default=len(data))], '8I', 0, 1))
+    for entry in entries[1:]:
+        kind, at, size = entry
+        if kind >> 24:
+            continue
+        name = data[names + (kind & 0xFFFFFF):].split(b'\0', 1)[0].decode('latin1')
+        inner = convert(name, data[at:at + size])
+        out += bytes(-len(out) % 32)
+        entry[1:] = len(out), len(inner)
+        out += inner
+    out += bytes(-len(out) % 32)
+    for i, entry in enumerate(entries):
+        struct.pack_into('<3I', out, fst + 12 * i, *entry)
+    return bytes(out)
+
+
+CONVERTERS = [
+    (r'\.gma$', models.model_archive), (r'\.tpl$', models.texture_list), (r'\.arc$', archive),
+    (r'\.skl$', hostconv.skeleton), (r'\.mta$', hostconv.motions), (r'\.mal$', hostconv.motion_list),
+    (r'\.fmi$', vehicle_setup), (r'\.ltt$', lip_sync), (r'_int_?\w?\.bin$', interview),
+    (r'COLI_COURSE\d+(_\w+)?$', lambda d: hostconv.convert(d, hostconv.COURSE, 'File')[0]),
+    (r'livecam_stage_\w+\.bin$', lambda d: swapped(d, 'If' + 'I7fh2x' * 2 + 'h2x')),
+    (r'livecam_ball_\d+\.bin$', lambda d: swapped(d, 'f')),
+    (r'livecam_\d+\.bin$', lambda d: swapped(d, 'I6fh2xfB3x')),
+]
+
+
+def convert(name, data):
+    if name.endswith('.lz') and 'cardata' not in name:
+        plain = avlz.decompress(data)
+        done = convert(name[:-3], plain)
+        return data if done is plain else hostconv.pack(done)
+    for pattern, function in CONVERTERS:
+        if re.search(pattern, name) and data:
+            return function(data)
+    return data
+
+
+def one(job):
+    image, out, name, offset, size = job
+    with open(image, 'rb') as f:
+        f.seek(offset)
+        data = f.read(size)
+    start = time.time()
+    try:
+        done = convert(name.rsplit('/', 1)[-1], data)
+    except Exception as e:
+        return name, f'{type(e).__name__}: {e}', 0
+    path = pathlib.Path(out, name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(done)
+    return name, None, time.time() - start
+
+
+def main():
+    if len(sys.argv) < 3:
+        sys.exit(__doc__)
+    image, out, pattern = sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else ''
+    jobs = [(image, out, n, *place) for n, place in disc_files(image).items() if re.search(pattern, n)]
+    jobs.sort(key=lambda j: -j[4] * ('.lz' in j[2]))
+    slow, bad = [], 0
+    with cf.ProcessPoolExecutor(max(1, min(12, os.cpu_count() - 2))) as pool:
+        for name, error, seconds in pool.map(one, jobs, chunksize=4):
+            slow.append((seconds, name))
+            if error:
+                bad += 1
+                print(f'{name}: {error}')
+    print(f'{len(jobs) - bad} of {len(jobs)} files written to {out}; slowest {max(slow)}')
+    sys.exit(bad != 0)
+
+
+if __name__ == '__main__':
+    main()
