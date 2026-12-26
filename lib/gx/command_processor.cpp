@@ -24,73 +24,62 @@ namespace {
 constexpr Module Log{"aurora::gx::fifo"};
 
 u16 prepare_idx_buffer(ByteBuffer& buf, GXPrimitive prim, u16 vtxStart, u16 vtxCount) noexcept {
-  u16 numIndices = 0;
+  // Written straight into the buffer: there are tens of thousands of indices a frame
+  const auto extend = [&buf](u32 count) {
+    const auto start = buf.size();
+    buf.append_uninitialized(count * sizeof(u16));
+    return reinterpret_cast<u16*>(buf.data() + start);
+  };
+  const auto put = [](u16*& out, u32 a, u32 b, u32 c) {
+    out[0] = static_cast<u16>(a);
+    out[1] = static_cast<u16>(b);
+    out[2] = static_cast<u16>(c);
+    out += 3;
+  };
+  const u32 first = vtxStart;
+  u32 numIndices = 0;
   if (prim == GX_QUADS) {
-    buf.reserve_extra((vtxCount / 4) * 6 * sizeof(u16));
-
-    for (u16 v = 0; v < vtxCount; v += 4) {
-      u16 idx0 = vtxStart + v;
-      u16 idx1 = vtxStart + v + 1;
-      u16 idx2 = vtxStart + v + 2;
-      u16 idx3 = vtxStart + v + 3;
-
-      buf.append(idx0);
-      buf.append(idx1);
-      buf.append(idx2);
-      numIndices += 3;
-
-      buf.append(idx2);
-      buf.append(idx3);
-      buf.append(idx0);
-      numIndices += 3;
+    numIndices = (vtxCount / 4) * 6;
+    u16* out = extend(numIndices);
+    for (u32 v = first, end = first + (vtxCount & ~3u); v < end; v += 4) {
+      put(out, v, v + 1, v + 2);
+      put(out, v + 2, v + 3, v);
     }
   } else if (prim == GX_TRIANGLES) {
-    buf.reserve_extra(vtxCount * sizeof(u16));
-    for (u16 v = 0; v < vtxCount; ++v) {
-      const u16 idx = vtxStart + v;
-      buf.append(idx);
-      ++numIndices;
+    numIndices = vtxCount;
+    u16* out = extend(numIndices);
+    for (u32 v = 0; v < vtxCount; ++v) {
+      out[v] = static_cast<u16>(first + v);
     }
-  } else if (prim == GX_TRIANGLEFAN) {
-    buf.reserve_extra(((u32(vtxCount) - 3) * 3 + 3) * sizeof(u16));
-    for (u16 v = 0; v < vtxCount; ++v) {
-      const u16 idx = vtxStart + v;
-      if (v < 3) {
-        buf.append(idx);
-        ++numIndices;
-        continue;
-      }
-      buf.append(std::array{vtxStart, static_cast<u16>(idx - 1), idx});
-      numIndices += 3;
+  } else if (prim == GX_TRIANGLEFAN || prim == GX_TRIANGLESTRIP) {
+    if (vtxCount < 3) {
+      return 0;
     }
-  } else if (prim == GX_TRIANGLESTRIP) {
-    buf.reserve_extra(((static_cast<u32>(vtxCount) - 3) * 3 + 3) * sizeof(u16));
-    for (u16 v = 0; v < vtxCount; ++v) {
-      const u16 idx = vtxStart + v;
-      if (v < 3) {
-        buf.append(idx);
-        ++numIndices;
-        continue;
+    numIndices = (vtxCount - 2u) * 3;
+    u16* out = extend(numIndices);
+    const u32 end = first + vtxCount;
+    if (prim == GX_TRIANGLEFAN) {
+      for (u32 v = first + 2; v < end; ++v) {
+        put(out, first, v - 1, v);
       }
-      if ((v & 1) == 0) {
-        buf.append(std::array{static_cast<u16>(idx - 2), static_cast<u16>(idx - 1), idx});
-      } else {
-        buf.append(std::array{static_cast<u16>(idx - 1), static_cast<u16>(idx - 2), idx});
+    } else {
+      u32 v = first + 2;
+      for (; v + 1 < end; v += 2) {
+        put(out, v - 2, v - 1, v);
+        put(out, v, v - 1, v + 1);
       }
-      numIndices += 3;
+      if (v < end) {
+        put(out, v - 2, v - 1, v);
+      }
     }
   } else if (prim == GX_LINES || prim == GX_LINESTRIP || prim == GX_POINTS) {
-    buf.reserve_extra(6 * sizeof(u16));
-    buf.append<u16>(0);
-    buf.append<u16>(1);
-    buf.append<u16>(3);
-    buf.append<u16>(3);
-    buf.append<u16>(2);
-    buf.append<u16>(0);
     numIndices = 6;
+    u16* out = extend(numIndices);
+    put(out, 0, 1, 3);
+    put(out, 3, 2, 0);
   } else
     UNLIKELY FATAL("unsupported primitive type {}", static_cast<u32>(prim));
-  return numIndices;
+  return static_cast<u16>(numIndices);
 }
 
 // GX FIFO opcodes - use CP_ prefix to avoid clashing with GXCommandList.h macros
@@ -143,6 +132,14 @@ struct DrawCache {
   GXVtxFmt lastDrawFmt = GX_MAX_VTXFMT;
 };
 DrawCache sDrawCache;
+
+// The pipelines of this frame's draws: a frame comes back to the same few again and again, and asking the pipeline cache takes three
+// hashes, two locks and a copy each time. Emptied with every frame, so what that cache does once a frame still happens.
+struct FramePipeline {
+  gfx::PipelineRef ref;
+  ShaderInfo shaderInfo;
+};
+absl::flat_hash_map<uint64_t, FramePipeline> sFramePipelines;
 
 FogRangeLutKey fog_range_lut_key() noexcept {
   const auto& state = g_gxState.fog;
@@ -405,11 +402,16 @@ static void push_gx_draw(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, gfx::Rang
     const auto prevSampledTextures = cache.shaderInfo.sampledTextures;
     const auto prevSampledIndTextures = cache.shaderInfo.sampledIndTextures;
     populate_pipeline_config(cache.config, prim, fmt);
-    cache.shaderInfo = build_shader_info(cache.config.shaderConfig);
+    auto [known, isNew] = sFramePipelines.try_emplace(xxh3_hash(cache.config, targetLayoutKey));
+    if (isNew) {
+      known->second.shaderInfo = build_shader_info(cache.config.shaderConfig);
 #ifndef NDEBUG
-    validate_shader_config(cache.config.shaderConfig, cache.shaderInfo, g_gxState.numTexGens);
+      validate_shader_config(cache.config.shaderConfig, known->second.shaderInfo, g_gxState.numTexGens);
 #endif
-    cache.pipelineRef = gfx::pipeline_ref(cache.config);
+      known->second.ref = gfx::pipeline_ref(cache.config);
+    }
+    cache.shaderInfo = known->second.shaderInfo;
+    cache.pipelineRef = known->second.ref;
     cache.targetLayoutKey = targetLayoutKey;
     cache.fmt = fmt;
     cache.lineMode = lineMode;
@@ -826,6 +828,7 @@ void handle_aurora(ByteReader& reader) noexcept {
 }
 
 void clear_draw_cache() noexcept {
+  sFramePipelines.clear();
   sDrawCache.bindGeneration = 0;
   sDrawCache.uniformRange = {};
   sDrawCache.fogRange = {};

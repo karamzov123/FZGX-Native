@@ -296,6 +296,11 @@ public:
     append(&obj, sizeof(T));
   }
 
+  void append_uninitialized(size_t size) {
+    resize(m_length + size, false);
+    m_length += size;
+  }
+
   void append_zeroes(size_t size) {
     resize(m_length + size, true);
     m_length += size;
