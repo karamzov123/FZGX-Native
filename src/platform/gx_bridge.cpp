@@ -345,6 +345,27 @@ u32 port_PADRead(u8* out) {
                  a.substickX, a.substickY, a.triggerLeft, a.triggerRight);
     last[i] = a;
   }
+  static const char* keys = std::getenv("FZGX_KEYS");     // for tests: "700:F1 760:Down", a key for ten frames
+  static std::vector<std::pair<int, SDL_Scancode>> down;
+  static int calls;
+  ++calls;
+  const auto send = [](SDL_Scancode code, bool on) {
+    SDL_Event e{};
+    e.type = on ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+    e.key.windowID = SDL_GetWindowID(aurora_get_window()), e.key.scancode = code, e.key.down = on;
+    e.key.key = SDL_GetKeyFromScancode(code, SDL_KMOD_NONE, true);
+    SDL_PushEvent(&e);
+  };
+  std::erase_if(down, [&](const auto& k) { return calls >= k.first && (send(k.second, false), true); });
+  while (keys && *keys && std::atoi(keys) <= calls) {
+    const char* const colon = std::strchr(keys, ':');
+    if (!colon) break;
+    const size_t size = std::strcspn(colon + 1, " ");
+    const SDL_Scancode code = SDL_GetScancodeFromName(std::string(colon + 1, size).c_str());
+    send(code, true), down.emplace_back(calls + 10, code);
+    keys = colon + 1 + size;
+    while (*keys == ' ') ++keys;
+  }
   if (scripted(status[0], 0)) for (int i = 1; i < 4; ++i) if (!scripted(status[i], i)) status[i].err = -1;
   settings::pads(status);
   for (int i = 0; i < 4; ++i) {

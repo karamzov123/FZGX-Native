@@ -174,3 +174,18 @@ void port_test_frame(void) {
         car->port = 0;      /* still the player's: the race ends when this port's car has finished */
     }
 }
+
+/* unlock_prefix.h: what the player may choose. */
+#include "game/game_progress.h"
+#include "rel/main_rel/spline_api.h"
+int port_everything_open(void);
+s32 port_is_car_open(s16 car) { return game_progress_is_car_owned(car) || (port_everything_open() && car >= 0 && car < 41); }
+s32 port_is_part_open(s32 part) { return game_progress_is_part_owned(part) || (port_everything_open() && part >= 0 && part < 75); }
+s32 port_is_course_open(u8 course) { return game_progress_is_course_owned(course) || (port_everything_open() && course < 6); }
+s32 port_is_chapter_open(u8 difficulty, u8 chapter) { return game_progress_is_chapter_owned(difficulty, chapter) || (port_everything_open() && chapter < 10); }
+u8 port_is_music_open(s32 music) { return game_progress_is_music_owned(music) || port_everything_open(); }
+u32 port_is_master_class_open(void) { return game_progress_is_master_class_unlocked() || port_everything_open(); }
+int port_is_diamond_cup_open(void) { return game_progress_is_diamond_cup_unlocked() || port_everything_open(); }
+s32 port_is_ax_cup_open(s32 grand_prix) { return game_progress_is_ax_cup_unlocked(grand_prix) || port_everything_open(); }
+s32 port_is_ending_movie_open(u32 car) { return game_progress_is_ending_movie_unlocked(car) || (port_everything_open() && car < 41); }
+u16 port_missing_chapters(void) { return port_everything_open() ? 0xFFC0 & ~game_progress.story[0].chapters_owned : 0; }

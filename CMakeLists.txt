@@ -86,6 +86,17 @@ set(SCREEN_PREFIX "-include;${CMAKE_SOURCE_DIR}/src/platform/screen_prefix.h")
 set_source_files_properties(${FZGX}/src/rel/main_rel/prog.c ${FZGX}/src/rel/main_rel/prog_b.c PROPERTIES COMPILE_OPTIONS "-DSCREEN_OWN_VERSIONS;${SCREEN_PREFIX}")
 set_source_files_properties(${FZGX}/src/rel/main_rel/sprite.c ${FZGX}/src/rel/main_rel/font.c PROPERTIES COMPILE_OPTIONS "${SCREEN_PREFIX}")
 
+# "Open everything" in the settings
+set(UNLOCK_PREFIX "-include;${CMAKE_SOURCE_DIR}/src/platform/unlock_prefix.h")
+foreach(_f main_rel/car main_rel/bg_aur_b main_rel/live_camera main_rel/sel_static main_rel/sel_static_disp main_rel/sel_static_disp_c sel/sel sel/sel_b
+    sel/record profile/profile profile/profile_b customize/customize customize/emblem customize/toolkit_b customize/emb_paste_editor)
+  if(NOT EXISTS ${FZGX}/src/rel/${_f}.c)
+    message(FATAL_ERROR "no ${_f}.c")
+  endif()
+  set_source_files_properties(${FZGX}/src/rel/${_f}.c PROPERTIES COMPILE_OPTIONS "${UNLOCK_PREFIX}")
+endforeach()
+set_source_files_properties(${FZGX}/src/rel/story/story_mode.c PROPERTIES COMPILE_OPTIONS "-DUNLOCK_CHAPTERS;${UNLOCK_PREFIX}")
+
 # One object per module, its data in sections of its own, so that modules.c can make it fresh.
 set(MODULE_OBJECTS)
 foreach(_m car_colchg customize interview movie movie_module option pilotpoint profile replay sel story title winning)
@@ -103,7 +114,7 @@ foreach(_m car_colchg customize interview movie movie_module option pilotpoint p
 endforeach()
 
 set_source_files_properties(src/platform/smooth.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/extern/aurora/lib)
-add_executable(fzgx src/platform/main.cpp src/platform/first_start.cpp src/platform/settings.cpp src/platform/smooth.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> ${MODULE_OBJECTS})
+add_executable(fzgx src/platform/main.cpp src/platform/first_start.cpp src/platform/settings.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> ${MODULE_OBJECTS})
 target_compile_definitions(fzgx PRIVATE FZGX_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_link_libraries(fzgx PRIVATE nod::nod gx_bridge aurora::core aurora::gx aurora::vi aurora::pad)
 target_link_options(fzgx PRIVATE -no-pie -Wl,--gc-sections)

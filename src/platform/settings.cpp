@@ -1,5 +1,6 @@
 // The settings: a text file of name=value lines in the folder of the saves, and a menu over the game.
 #include "settings.hpp"
+#include "controls.hpp"
 
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -26,7 +27,7 @@ struct Setting {
   bool restart;                 // counts from the next start on
   std::vector<Choice> choices;
 };
-enum { FULLSCREEN, SHAPE, SCALE, RATE, VSYNC, EDGES, ANISOTROPY, FILTER, VOLUME, SHOW_FPS, COUNT };
+enum { FULLSCREEN, SHAPE, SCALE, RATE, VSYNC, EDGES, ANISOTROPY, FILTER, VOLUME, SHOW_FPS, UNLOCK, COUNT };
 enum { SHAPE_WINDOW, SHAPE_4_3, SHAPE_16_9 };
 
 Setting s_all[COUNT] = {
@@ -40,10 +41,13 @@ Setting s_all[COUNT] = {
     {"filter", "Screen filter", 0, false, {{"None", SAMPLER_BILINEAR}, {"Area scaling", SAMPLER_AREA}, {"Scanlines", SAMPLER_SCANLINES}, {"CRT", SAMPLER_CRT}}},
     {"volume", "Volume", 10, false, {{"0%", 0}, {"10%", 10}, {"20%", 20}, {"30%", 30}, {"40%", 40}, {"50%", 50}, {"60%", 60}, {"70%", 70}, {"80%", 80}, {"90%", 90}, {"100%", 100}}},
     {"show_fps", "Show the frame rate", 0, false, {{"Off", 0}, {"On", 1}}},
+    {"unlock", "Open everything", 0, false, {{"Off", 0}, {"On", 1}}},
 };
 std::string s_file;             // empty: do not save
 bool s_open, s_wait_release, s_started;
 int s_row;                      // the chosen one
+bool s_controls;                // the page of the buttons; its last row leads back
+int rows() { return s_controls ? controls::count() + 1 : COUNT + 1; }
 u16 s_held;
 Uint64 s_hint_until;
 
@@ -104,6 +108,8 @@ void open(bool on) {
   s_open = on;
   s_wait_release = true;
   if (on) s_row = 0;
+  s_controls = false;
+  controls::leave();
   s_hint_until = 0;
   if (!on) save();
 }
@@ -117,7 +123,21 @@ void step(int which, int by) {
   s.value = (s.value + by + count) % count;
   apply();
 }
+
+void turn_page(bool on) {
+  s_controls = on;
+  s_row = on ? 0 : COUNT;
+}
+void change(int i, int by) {
+  if (s_controls ? i < controls::count() : i < COUNT) s_controls ? controls::change(i, by) : step(i, by);
+}
+void press(int i) {
+  if (s_controls) i < controls::count() ? controls::press(i) : turn_page(false);
+  else i < COUNT ? step(i, 1) : turn_page(true);
+}
 } // namespace
+
+extern "C" int port_everything_open() { return value(UNLOCK); }
 
 void load(AuroraConfig& config) {
   if (!std::getenv("FZGX_HEADLESS")) {
@@ -169,7 +189,7 @@ int frame_rate() {
 }
 
 void event(const SDL_Event& e) {
-  if (e.type != SDL_EVENT_KEY_DOWN || e.key.repeat) return;
+  if (e.type != SDL_EVENT_KEY_DOWN || e.key.repeat || controls::busy()) return;
   if (e.key.scancode == SDL_SCANCODE_F1 || (s_open && e.key.scancode == SDL_SCANCODE_ESCAPE)) open(!s_open);
   if (e.key.scancode == SDL_SCANCODE_F11 || (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT))) step(FULLSCREEN, 1), save();
 }
@@ -190,11 +210,14 @@ void pads(PADStatus* four) {
       if (std::abs(four[i].stickY) > 40) y = four[i].stickY;
     }
   const u16 both = PAD_TRIGGER_Z | PAD_BUTTON_START;
-  const bool opened = (held & both) == both && (s_held & both) != both;
+  const bool opened = !controls::busy() && (held & both) == both && (s_held & both) != both;
   const u16 pressed = held & ~s_held;
   s_held = held;
   if (opened) open(!s_open);
-  else if (s_open && (pressed & PAD_BUTTON_B) && !s_wait_release) open(false);
+  else if (s_open && (pressed & PAD_BUTTON_B) && !s_wait_release && !controls::busy()) {
+    if (s_controls) turn_page(false);
+    else open(false);
+  }
   if (s_open) {
     if (y > 0) held |= PAD_BUTTON_UP;
     if (y < 0) held |= PAD_BUTTON_DOWN;
@@ -208,11 +231,15 @@ void pads(PADStatus* four) {
     if (now) again = SDL_GetTicks() + 400;
     else if ((held & moves) && SDL_GetTicks() >= again) now = held & moves, again = SDL_GetTicks() + 120;
     last = held;
-    if (!s_wait_release) {
-      if (now & PAD_BUTTON_UP) s_row = (s_row + COUNT - 1) % COUNT;
-      else if (now & PAD_BUTTON_DOWN) s_row = (s_row + 1) % COUNT;
-      else if (now & PAD_BUTTON_LEFT) step(s_row, -1);
-      else if (now & (PAD_BUTTON_RIGHT | PAD_BUTTON_A)) step(s_row, 1);
+    s_row = std::min(s_row, rows() - 1);
+    if (controls::busy()) {
+      again = SDL_GetTicks() + 400;
+    } else if (!s_wait_release) {
+      if (now & PAD_BUTTON_UP) s_row = (s_row + rows() - 1) % rows();
+      else if (now & PAD_BUTTON_DOWN) s_row = (s_row + 1) % rows();
+      else if (now & PAD_BUTTON_LEFT) change(s_row, -1);
+      else if (now & PAD_BUTTON_RIGHT) change(s_row, 1);
+      else if (now & PAD_BUTTON_A) press(s_row);
     }
   }
   if (s_open || s_wait_release) {
@@ -249,6 +276,7 @@ void draw() {
     ImGui::TextUnformatted("Settings: F1, or Z and Start");
     ImGui::End();
   }
+  controls::update();
   if (!s_open) return;
 
   ImGui::SetNextWindowPos({size.x / 2, size.y / 2}, 0, {0.5f, 0.5f});
@@ -257,19 +285,26 @@ void draw() {
   ImGui::SetNextWindowFocus();
   ImGui::Begin("Settings", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings);
   const float right = ImGui::GetContentRegionMax().x;
-  for (int i = 0; i < COUNT; ++i) {
-    const Setting& s = s_all[i];
-    if (ImGui::Selectable((std::string("##") + s.name).c_str(), i == s_row, ImGuiSelectableFlags_AllowOverlap)) step(s_row = i, 1);
+  for (int i = 0; i < rows(); ++i) {
+    controls::Row row{"Buttons and sticks", ">"};
+    if (s_controls) row = i < controls::count() ? controls::row(i) : controls::Row{"Back", ""};
+    else if (i < COUNT) row = {s_all[i].title, std::string("< ") + s_all[i].choices[s_all[i].value].text + " >" + (i == RATE && too_many() ? " *" : "")};
+    const bool clicked = ImGui::Selectable(("##" + std::to_string(i)).c_str(), i == s_row, ImGuiSelectableFlags_AllowOverlap);
     ImGui::SameLine(8 * unit);
-    ImGui::TextUnformatted(s.title);
-    const std::string text = std::string("< ") + s.choices[s.value].text + " >" + (i == RATE && too_many() ? " *" : "");
-    ImGui::SameLine(right - ImGui::CalcTextSize(text.c_str()).x);
-    ImGui::TextUnformatted(text.c_str());
+    ImGui::TextUnformatted(row.title.c_str());
+    ImGui::SameLine(right - ImGui::CalcTextSize(row.text.c_str()).x);
+    ImGui::TextUnformatted(row.text.c_str());
+    if (clicked && !controls::busy()) {
+      press(s_row = i);
+      break;                    // the rows may be others now
+    }
   }
   ImGui::Separator();
   ImGui::PushTextWrapPos();
-  ImGui::TextDisabled("Up, down: choose. Left, right: change. B or Esc: close. Sharp textures count from the next start on.");
-  if (too_many()) ImGui::Text("* Your display shows %d pictures a second: more only cost speed.", s_display_rate);
+  if (s_controls) ImGui::TextDisabled("A: choose a new button for the row. Esc: keep the old one.");
+  else ImGui::TextDisabled("Up, down: choose. Left, right: change. B or Esc: close. Sharp textures count from the next start on. "
+                           "\"Open everything\" does not change your save.");
+  if (!s_controls && too_many()) ImGui::Text("* Your display shows %d pictures a second: more only cost speed.", s_display_rate);
   ImGui::PopTextWrapPos();
   ImGui::End();
 }
