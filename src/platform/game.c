@@ -49,6 +49,8 @@ void port_test_frame(void) {
     static int on = -1;
     CarBody *car = car_get_first_body();
     if (on < 0) on = getenv("FZGX_AUTODRIVE") != 0;
-    if (on && car && (car->flags & (BODY_RUNNING | BODY_CPU | BODY_CPU_CONTROL | BODY_FINISHED | BODY_ENERGY_OUT)) == BODY_RUNNING && car->port == 0)
+    if (on && car && (car->flags & (BODY_RUNNING | BODY_CPU | BODY_CPU_CONTROL | BODY_FINISHED | BODY_ENERGY_OUT)) == BODY_RUNNING && car->port == 0) {
         car_set_cpu_control(car);
+        car->port = 0;      /* still the player's: the race ends when this port's car has finished */
+    }
 }
