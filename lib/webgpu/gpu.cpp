@@ -756,6 +756,10 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
         .enabledToggleCount = instanceToggles.size(),
         .enabledToggles = instanceToggles.data(),
     }};
+#ifdef __MINGW32__
+    // The prebuilt library is made with MSVC: its C++ class cannot be used, only the C interface.
+    instanceDescriptor.nextInChain = &instanceTogglesDescriptor;
+#else
     dawn::native::DawnInstanceDescriptor dawnInstanceDescriptor{};
     dawnInstanceDescriptor.nextInChain = &instanceTogglesDescriptor;
 #ifdef AURORA_GFX_DEBUG_GROUPS
@@ -770,6 +774,7 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
     dawnInstanceDescriptor.platform = tracy_dawn_platform();
 #endif
     instanceDescriptor.nextInChain = &dawnInstanceDescriptor;
+#endif
 #endif
     g_instance = wgpu::CreateInstance(&instanceDescriptor);
     if (!g_instance) {
