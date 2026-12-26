@@ -257,11 +257,10 @@ void PADControlMotor(const u32 chan, const u32 cmd) {
 
   const auto instance = aurora::gamepad::get_instance_for_player(chan);
   if (controller->m_isGameCube) {
-    if (cmd == PAD_MOTOR_STOP) {
-      aurora::gamepad::controller_rumble(instance, 0, 1, 0);
-    } else if (cmd == PAD_MOTOR_RUMBLE) {
+    // The rumble brake is off (see window.cpp), so any strength but 0 means "on".
+    if (cmd == PAD_MOTOR_RUMBLE) {
       aurora::gamepad::controller_rumble(instance, 1, 1, 0);
-    } else if (cmd == PAD_MOTOR_STOP_HARD) {
+    } else if (cmd == PAD_MOTOR_STOP || cmd == PAD_MOTOR_STOP_HARD) {
       aurora::gamepad::controller_rumble(instance, 0, 0, 0);
     }
   } else {
