@@ -26,7 +26,7 @@ if(FZGX_CHECK)
   add_compile_options($<$<COMPILE_LANGUAGE:C>:-fsanitize=integer-divide-by-zero,null,bounds>)
   add_link_options(-fsanitize=undefined)
 endif()
-target_compile_options(game_flags INTERFACE -ffreestanding -fno-strict-aliasing -fno-common -fwrapv -fno-pie -w
+target_compile_options(game_flags INTERFACE -ffreestanding -fno-strict-aliasing -fno-common -fwrapv -fno-aggressive-loop-optimizations -fno-pie -w
   -include ${CMAKE_SOURCE_DIR}/src/platform/game_prefix.h)
 
 add_library(game_gfx OBJECT
