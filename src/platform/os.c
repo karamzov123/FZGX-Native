@@ -360,13 +360,13 @@ void OSPanic(const char *file, int line, const char *format, ...) {
     abort();
 }
 
-/* ---- caches: nothing to do, except that the locked cache really copies ---- */
+/* ---- caches: the locked cache really copies, and a flush tells the graphics layer that a texture may be new ---- */
 void LCEnable(void) {}
 void LCQueueWait(u32 length) {}
 void LCStoreBlocks(void *to, void *from, u32 blocks) { memcpy(to, from, (blocks ? blocks : 128) * 32); }
-void DCFlushRange(void *p, u32 size) {}
-void DCStoreRange(void *p, u32 size) {}
-void DCFlushRangeNoSync(void *p, u32 size) {}
+void DCFlushRange(void *p, u32 size) { port_flushed(p, size); }
+void DCStoreRange(void *p, u32 size) { port_flushed(p, size); }
+void DCFlushRangeNoSync(void *p, u32 size) { port_flushed(p, size); }
 void DCInvalidateRange(void *p, u32 size) {}
 void LCLoadBlocks(void *to, void *from, u32 blocks) { memcpy(to, from, (blocks ? blocks : 128) * 32); }
 void mmu_set_write_protect(uintptr_t start, u32 size, u32 protect) {}

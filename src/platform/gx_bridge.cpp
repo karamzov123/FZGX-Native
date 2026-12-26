@@ -2,6 +2,7 @@
 //
 // The game writes the same command bytes as on the GameCube, through GXPortWrite. Aurora's command processor reads them.
 // What cannot pass as bytes is handled here: 64-bit addresses, texture objects, and the shadow of the general mode register.
+#include <algorithm>
 #include <cstring>
 
 #include "dolphin/gx/__gx.h"
@@ -38,6 +39,19 @@ void pack(PackedTexObj* p, const GXTexObj_& t) {
 }
 
 GXTexObj* api(GXTexObj_& t) { return reinterpret_cast<GXTexObj*>(&t); }
+
+// Aurora uploads a texture again when its version changes. The game writes texels and only flushes the data cache, so the
+// flushes are counted, and each 4 KB page (the game's memory is below 4 GB) keeps the number of its last one.
+constexpr u32 kPageBits = 12;
+u32 s_flushes, s_page_flush[1u << (32 - kPageBits)];
+
+u32 last_flush(const void* data, u32 size) {
+  const auto first = reinterpret_cast<uintptr_t>(data);
+  u32 last = 0;
+  if (size == 0 || (first + size - 1) >> 32) return 0;
+  for (uintptr_t page = first >> kPageBits; page <= (first + size - 1) >> kPageBits; ++page) last = std::max(last, s_page_flush[page]);
+  return last;
+}
 } // namespace
 
 extern "C" {
@@ -65,8 +79,17 @@ void port_GXInitTexObjData(PackedTexObj* p, void* image) {
   GXInitTexObjData(api(obj), image);
   pack(p, obj);
 }
+void port_flushed(const void* data, u32 size) {
+  const auto first = reinterpret_cast<uintptr_t>(data);
+  if (size == 0 || (first + size - 1) >> 32) return;
+  ++s_flushes;
+  for (uintptr_t page = first >> kPageBits; page <= (first + size - 1) >> kPageBits; ++page) s_page_flush[page] = s_flushes;
+}
 void port_GXLoadTexObj(PackedTexObj* p, u32 map) {
   GXTexObj_ obj = unpack(p);
+  const u32 levels = obj.mip_count();
+  obj.texDataVersion += last_flush(obj.data, GXGetTexBufferSize(static_cast<u16>(obj.width()), static_cast<u16>(obj.height()), obj.format(),
+                                                               levels > 1, static_cast<u8>(levels)));
   GXLoadTexObj(api(obj), static_cast<GXTexMapID>(map));
 }
 u16 port_GXGetTexObjWidth(const PackedTexObj* p) { return static_cast<u16>(unpack(p).width()); }
