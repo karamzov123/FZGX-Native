@@ -147,6 +147,14 @@ wgpu::BlendState to_blend_state(GXBlendMode mode, GXBlendFactor srcFac, GXBlendF
           .dstFactor = wgpu::BlendFactor::Zero,
       };
       break;
+    case GX_LO_INV:
+      // 1 * (1 - dst): DstAlphaMode::Invert makes the shader's output 1
+      colorBlendComponent = {
+          .operation = wgpu::BlendOperation::Add,
+          .srcFactor = wgpu::BlendFactor::OneMinusDst,
+          .dstFactor = wgpu::BlendFactor::Zero,
+      };
+      break;
     case GX_LO_NOOP:
       colorBlendComponent = {
           .operation = wgpu::BlendOperation::Add,

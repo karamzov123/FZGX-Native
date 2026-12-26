@@ -1611,6 +1611,8 @@ std::string build_shader_source(const ShaderConfig& config, DstAlphaMode dstAlph
   if (dstAlphaMode == DstAlphaMode::Replace) {
     // GX destination alpha is set via the blend constant
     fragmentFn += "\n    prev.a = 1.0;";
+  } else if (dstAlphaMode == DstAlphaMode::Invert) {
+    fragmentFn += "\n    prev = vec4f(1.0);";
   }
 
   std::string fragmentOutput;

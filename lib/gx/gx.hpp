@@ -497,7 +497,9 @@ struct AttrConfig {
   bool nbt3 = false; // GX_NRM_NBT3
 };
 
-enum class DstAlphaMode : u8 { None, Replace, DualSource };
+enum class DstAlphaMode : u8 { None, Replace, DualSource,
+  Invert, // for GX_LO_INV: the shader writes 1
+};
 
 struct ShaderConfig {
   u8 fogType = GX_FOG_NONE;

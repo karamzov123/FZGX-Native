@@ -50,6 +50,9 @@ gfx::CompiledPipeline create_pipeline(const PipelineConfig& config, const gfx::R
       options.alphaUpdate = false;
     }
   }
+  if (config.blendMode == GX_BM_LOGIC && config.blendOp == GX_LO_INV) {
+    options.dstAlphaMode = DstAlphaMode::Invert;
+  }
   pipeline.main = create(options, "main");
   if (!pipeline.main) {
     return {};
