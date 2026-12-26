@@ -238,11 +238,23 @@ def sound_bank(data):
     return bytes(out)
 
 
+def ghost(data):
+    """staff_ghost and story_ghost: GhostHeader, then GhostFrame records (ghost_types.h)"""
+    out = bytearray(data)
+    for at, size in [(0x18, 2), (0x1C, 4), (0x20, 4), (0x26, 2)]:
+        out[at:at + size] = data[at:at + size][::-1]
+    for at in range(0x28, len(data) - 15, 16):
+        for part, size in (4, 2), (6, 2), (8, 4), (12, 4):
+            out[at + part:at + part + size] = data[at + part:at + part + size][::-1]
+    return bytes(out)
+
+
 CONVERTERS = [
     (r'\.gma$', models.model_archive), (r'\.tpl$', models.texture_list), (r'\.arc$', archive),
     (r'\.skl$', hostconv.skeleton), (r'\.mta$', hostconv.motions), (r'\.mal$', hostconv.motion_list),
     (r'\.fmi$', vehicle_setup), (r'\.ltt$', lip_sync), (r'_int_?\w?\.bin$', interview),
     (r'COLI_COURSE\d+(_\w+)?$', lambda d: hostconv.convert(d, hostconv.COURSE, 'File')[0]),
+    (r'^ghost\d+\.(dat|bin)$', ghost),
     (r'^PACK\d\.bin$', sound_bank),
     (r'livecam_stage_\w+\.bin$', lambda d: swapped(d, 'If' + 'I7fh2x' * 2 + 'h2x')),
     (r'livecam_ball_\d+\.bin$', lambda d: swapped(d, 'f')),
