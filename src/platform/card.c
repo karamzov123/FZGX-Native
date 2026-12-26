@@ -11,6 +11,8 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "game/car_id.h"
+#include "game/replay_state.h"
 #include "types.h"
 #include "dolphin/card.h"
 #include "dolphin/card/CARDPriv.h"
@@ -143,24 +145,40 @@ static BOOL hex_size(const char *digits, int count, u32 *size) {
     return TRUE;
 }
 
-/* As replay_unpack_header reads it: it keeps four players' records and does not look where the file ends. */
+/* As replay_mode_read_replay and replay_mode_read_replay_events read it. The game has room for four players, who are the
+ * first racers, four events and REPLAY_INPUT_MAX inputs, and does not look where the file ends. */
 static BOOL replay_is_sound(const u8 *data, u32 size) {
     u64 at = 8, end = size * 8ull;
-    u32 version, racers, humans = 0;
+    u32 version, racers, events, inputs, humans = 0, i;
 #define BITS(count) ({ u32 v = 0; int n; for (n = 0; n < (count); n++, at++) v = v << 1 | (at < end && data[at >> 3] >> (at & 7) & 1); v; })
+    if (size > 0x8C000) return FALSE;                   /* the game's buffer */
     version = BITS(7);
     at += 6 + 32 + 32;
     racers = BITS(5);
-    at += 3 + 2 + 8;
+    at += 3 + 2 + 1 + 7;
     if (racers < 1 || racers > 30) return FALSE;
-    while (racers--) {
+    for (i = 0; i < racers; i++) {
         u32 human = BITS(1);
-        at += 6 + (version >= 3 ? 5 : 0) + (version >= 2 ? 7 : 0);
+        if (BITS(6) >= CAR_PLAYER_MADE + 4) return FALSE;
+        if (version >= 3 && BITS(5) >= 30) return FALSE;
+        at += version >= 2 ? 7 : 0;
         if (!human) continue;
-        if (++humans > 4) return FALSE;
+        if (i >= 4) return FALSE;
+        humans++;
         at += 2 + (version < 2 ? 7 : 0);
         if (BITS(1)) at += 0x81C0 * 8;                  /* a MachineRecord */
     }
+    at += humans * (version >= 4 ? 3 : 2) + (version >= 5 ? 20 : 0);
+    events = BITS(8);
+    if (events > 4) return FALSE;
+    while (events--) {
+        at += 14 + 14 + 4;
+        if (BITS(5) >= racers || BITS(5) >= racers) return FALSE;
+        at += 3 * 5 + (humans + 1) * 6 * 32;
+    }
+    inputs = BITS(14) + 1;
+    if (inputs > REPLAY_INPUT_MAX) return FALSE;
+    at += inputs * 54;
 #undef BITS
     return at <= end;
 }
