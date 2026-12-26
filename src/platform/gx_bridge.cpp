@@ -185,9 +185,46 @@ void GXPeekZ(u16, u16, u32* z) { *z = 0xFFFFFF; }
 
 // ---- controllers: Aurora's state is 4 bytes longer ----
 constexpr size_t kPadSize = 12;
+
+// FZGX_INPUT="350:LEFT 360:A 900-1500:A+UP": port 1's buttons at a frame (held for 4) or from one frame to another; for tests.
+static bool scripted(PADStatus& s) {
+  struct Press { unsigned from, to; u16 buttons; s8 x, y; };
+  static std::vector<Press> script;
+  static const char* text = std::getenv("FZGX_INPUT");
+  if (!text) return false;
+  if (script.empty()) {
+    static const struct { const char* name; u16 bit; } names[] = {{"LEFT", 1}, {"RIGHT", 2}, {"DOWN", 4}, {"UP", 8}, {"Z", 0x10}, {"R", 0x20},
+        {"L", 0x40}, {"A", 0x100}, {"B", 0x200}, {"X", 0x400}, {"Y", 0x800}, {"START", 0x1000}};
+    std::string all = text;
+    for (char* item = std::strtok(all.data(), " "); item; item = std::strtok(nullptr, " ")) {
+      Press p{};
+      char* end;
+      p.from = std::strtoul(item, &end, 10);
+      p.to = *end == '-' ? std::strtoul(end + 1, &end, 10) : p.from + 4;
+      while (*end == ':' || *end == '+') {
+        const char* start = ++end;
+        while (*end && *end != '+') ++end;
+        const std::string name(start, size_t(end - start));
+        for (const auto& n : names) if (name == n.name) p.buttons |= n.bit;
+        if (name == "SL") p.x = -70;            // the stick
+        if (name == "SR") p.x = 70;
+        if (name == "SU") p.y = 70;
+        if (name == "SD") p.y = -70;
+      }
+      script.push_back(p);
+    }
+  }
+  s = {};
+  for (const Press& p : script)
+    if (s_frames >= p.from && s_frames < p.to) s.button |= p.buttons, s.stickX += p.x, s.stickY += p.y;
+  if (s.button & 0x40) s.triggerLeft = 200;
+  if (s.button & 0x20) s.triggerRight = 200;
+  return true;
+}
 u32 port_PADRead(u8* out) {
   PADStatus status[4] = {};
   const u32 result = PADRead(status);
+  if (scripted(status[0])) for (int i = 1; i < 4; ++i) status[i].err = -1;
   for (int i = 0; i < 4; ++i) std::memcpy(out + i * kPadSize, &status[i], kPadSize);
   return result;
 }
