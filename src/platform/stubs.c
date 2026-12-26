@@ -29,7 +29,6 @@ NOTHING(AXSetVoiceSrc) NOTHING(AXSetVoiceSrcRatio) NOTHING(AXSetVoiceSrcType) NO
 NOTHING(AIInit) NOTHING(AISetStreamVolLeft) NOTHING(AISetStreamVolRight)
 
 /* Steering wheels: none. */
-s32 SIProbe(s32 port) { return 8; }        /* SI_ERROR_NO_RESPONSE */
 NOTHING(SIControlSteering) NOTHING(SIReadSteering) NOTHING(SIResetSteeringAsync) NOTHING(SISetSteeringSamplingCallback)
 
 /* The console's settings and its reset button. */

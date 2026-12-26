@@ -232,11 +232,17 @@ static bool scripted(PADStatus& s) {
   if (s.button & 0x20) s.triggerRight = 200;
   return true;
 }
+static bool s_connected[4];
+// The kind of device in a port: a standard controller, or no answer. A car takes no input from a port of an unknown kind.
+u32 SIProbe(s32 port) { return s_connected[port & 3] ? 0x09000000 : 8; }
 u32 port_PADRead(u8* out) {
   PADStatus status[4] = {};
   const u32 result = PADRead(status);
   if (scripted(status[0])) for (int i = 1; i < 4; ++i) status[i].err = -1;
-  for (int i = 0; i < 4; ++i) std::memcpy(out + i * kPadSize, &status[i], kPadSize);
+  for (int i = 0; i < 4; ++i) {
+    std::memcpy(out + i * kPadSize, &status[i], kPadSize);
+    s_connected[i] = status[i].err != PAD_ERR_NO_CONTROLLER;
+  }
   return result;
 }
 void port_PADClamp(u8* out) {
