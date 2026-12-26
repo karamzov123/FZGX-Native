@@ -17,11 +17,18 @@
 typedef struct { char *name; int parent, next, folder; u32 size; char *path; } Entry;
 static Entry *entries;
 static int entry_count, entry_room, current_folder;
+static const char *changed;      /* the folder with the files that mods change, or NULL */
+static size_t root_length;
 
 static void add(const char *path, const char *name, int parent) {
     struct stat info;
     int self = entry_count;
+    char other[PATH_MAX];
     if (stat(path, &info)) return;
+    if (changed && S_ISREG(info.st_mode) && snprintf(other, sizeof other, "%s%s", changed, path + root_length) < (int)sizeof other) {
+        struct stat mod;
+        if (!stat(other, &mod) && S_ISREG(mod.st_mode)) info = mod, path = other;
+    }
     if (self == entry_room) {
         entries = realloc(entries, (entry_room += 1024) * sizeof *entries);
         if (!entries) OSPanic(__FILE__, __LINE__, "out of memory");
@@ -44,8 +51,11 @@ static void add(const char *path, const char *name, int parent) {
 void DVDInit(void) {
     const char *folder = getenv("FZGX_DISC");
     if (entries) return;
-    add(folder ? folder : "disc", "", 0);
-    if (entry_count < 100) OSPanic(__FILE__, __LINE__, "no game files in \"%s\": run tools/import_disc.py", folder ? folder : "disc");
+    if (!folder) folder = "disc";
+    changed = getenv("FZGX_CHANGED_FILES");
+    root_length = strlen(folder);
+    add(folder, "", 0);
+    if (entry_count < 100) OSPanic(__FILE__, __LINE__, "no game files in \"%s\": run tools/import_disc.py", folder);
 }
 
 s32 DVDConvertPathToEntrynum(const char *path) {

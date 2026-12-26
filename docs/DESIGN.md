@@ -8,7 +8,7 @@ possible with emulator-based projects, so being first to "playable" is not the g
 **Goals.** USA version on 64-bit Linux first, then Windows, then the European and Japanese versions. Fixes that belong in the game source go
 back to the decomp, where all 48 executables must stay identical.
 
-**Not now.** Mods, online play.
+**Not now.** Online play.
 
 **Added on the owner's word (2026-12-26).** A settings menu, any picture shape, more pictures a second, larger resolutions, screen filters and
 starting from a disc image. The game's logic stays at 60 steps a second: `smooth.cpp` draws the pictures in between.
@@ -18,7 +18,14 @@ starting from a disc image. The game's logic stays at 60 steps a second: `smooth
 **To do.**
 
 - A race on real Windows (there it is only started; races were run under Wine). Every Story chapter was run to its ending on the American version, and chapters 2 and 9 with the start of the credits on the other two; except for chapter 8, by setting the script's "won" flag, so no player has won them yet.
-- Custom tracks, then online play.
+- A published custom track, made with the community's tools (so far only the game's own courses in each other's places). Then online play.
+
+**Mods (`find_mods` in first_start.cpp, `prepare_mods` in tools/import_disc.py).** A mod is a folder with files of the console's disc. They go
+through the importer like the disc's own, into `mods-ready-REGION`, and only when they changed. disc.c then opens them in place of the disc's
+files. Nothing else in the game knows of them. What cannot be read is left out and named in a message; the original file stays.
+Records of a changed course would spoil the real ones, so the game then uses a copy of the save. A race's two heaps are 32 MB larger than on the
+console (`room_prefix.h`), where they hold just what the disc's courses need: a large course before a large background did not fit. Tried: each of
+the 35 courses in the place of Mute City. Only 37 and 38 fail: their rocks and shadows need the Story mission.
 
 **Speed (measured 2026-12-26, 30 cars, one frame of the 16.7 ms there are).** 1.6 ms of the game's thread before, of which about two thirds
 went into reading the draw commands and little into the game's own logic. Now 1.2 ms:

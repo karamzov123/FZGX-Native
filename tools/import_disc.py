@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """import_disc.py ISO OUT [REGEX]: unpack your own disc image into the folder the port reads.
+import_disc.py --mods MODS DISC OUT: prepare the changed files in the folders of MODS for the game in DISC, a folder this tool wrote.
 
 The game's files are big-endian and hold 32-bit offsets that the game turns into pointers. This rewrites them once for a
 64-bit little-endian machine, also inside archives and .lz files, so that the game's own loaders can use them as they are.
 Streams (.adx .ahx .sfd), texts and pixels stay as they are. Nothing of the result may be shared: it is the game's data."""
-import concurrent.futures as cf, os, pathlib, re, struct, sys, time
+import concurrent.futures as cf, json, os, pathlib, re, struct, sys, time
 R = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(R / 'extern/fzgx/tools'), str(R / 'extern/fzgx/tools/consolidate')]
 import avlz, hostconv, hostmodel_convert as models
@@ -333,7 +334,87 @@ def one(job):
 FORMAT = 2      # of the folder as a whole; first_start.cpp has the same number, and asks for the disc again when a folder has a lower one
 
 
+def mod_files(mods, disc):
+    """({name on the disc: changed file}, [what is wrong]). A mod is a folder in `mods`; of two that change one file the later name counts.
+    Its files lie as on the disc, or anywhere when only one file of the disc has their name."""
+    known = {p.relative_to(disc).as_posix().lower(): p.relative_to(disc).as_posix() for p in disc.rglob('*') if p.is_file()}
+    known = {low: name for low, name in known.items() if not low.startswith('port/')}
+    alone = {}
+    for name in known.values():
+        alone.setdefault(name.rsplit('/', 1)[-1].lower(), []).append(name)
+    found, wrong = {}, []
+    for mod in sorted((p for p in mods.iterdir() if p.is_dir() and p.name[0] != '.'), key=lambda p: p.name.lower()):
+        code, used = False, False
+        for path in sorted(p for p in mod.rglob('*') if p.is_file()):
+            parts = path.relative_to(mod).as_posix().lower().split('/')
+            if parts[-1].endswith(('.rel', '.dol')) or parts[-1] == 'line__.bin':
+                code = True
+                continue
+            name = next((known['/'.join(parts[i:])] for i in range(len(parts)) if '/'.join(parts[i:]) in known), None)
+            same = alone.get(parts[-1], [])
+            if name or len(same) == 1:
+                found[name or same[0]] = path
+                used = True
+        if code:
+            wrong.append(f'{mod.name}: it also changes the program of the console, which this port does not use. That part is left out.')
+        elif not used:
+            wrong.append(f'{mod.name}: none of its files has the name of a file of the game.')
+    return found, wrong
+
+
+def one_mod(job):
+    name, path, disc, out = job
+    try:
+        if re.search(r'/PACK\d\.', name) and pathlib.Path(disc, name).with_suffix('.tbl').exists():
+            raise ValueError('sound banks of the European version cannot be changed yet')
+        done = convert(name.rsplit('/', 1)[-1], pathlib.Path(path).read_bytes())
+    except Exception as e:
+        return name, f'{path}: {type(e).__name__}: {e}'
+    to = pathlib.Path(out, name)
+    to.parent.mkdir(parents=True, exist_ok=True)
+    fresh = to.with_name(to.name + '.new')
+    fresh.write_bytes(done)
+    fresh.replace(to)
+    return name, None
+
+
+def prepare_mods(mods, disc, out):
+    """Only what changed since the last time. Ends with 2 when something is new and wrong; OUT/problems.txt says what."""
+    mods, disc, out = map(pathlib.Path, (mods, disc, out))
+    found, wrong = mod_files(mods, disc)
+    state = out / 'state.json'
+    now = {'format': FORMAT, 'wrong': wrong, 'files': {n: [str(p), p.stat().st_mtime_ns, p.stat().st_size] for n, p in sorted(found.items())}}
+    try:
+        before = json.loads(state.read_text())
+    except (OSError, ValueError):
+        before = {}
+    if before == now:
+        return 0
+    old = before.get('files', {}) if before.get('format') == FORMAT else {}
+    out.mkdir(parents=True, exist_ok=True)
+    state.unlink(missing_ok=True)       # it is written last: a run that was stopped is done again
+    for path in [p for p in out.rglob('*') if p.is_file()]:
+        name = path.relative_to(out).as_posix()
+        if old.get(name) is None or old[name] != now['files'].get(name):
+            path.unlink()
+    jobs = [(n, str(p), str(disc), str(out)) for n, p in found.items() if not (out / n).exists()]
+    if len(jobs) > 3:
+        with cf.ProcessPoolExecutor(max(1, min(12, os.cpu_count() - 2))) as pool:
+            done = list(pool.map(one_mod, jobs))
+    else:
+        done = list(map(one_mod, jobs))
+    wrong = wrong + [error for _, error in done if error]
+    print(f'{sum(not e for _, e in done)} changed files prepared')
+    for line in wrong:
+        print(line)
+    (out / 'problems.txt').write_text(''.join(line + '\n' for line in wrong), 'utf-8')
+    state.write_text(json.dumps(now))
+    return 2 if wrong else 0
+
+
 def main():
+    if len(sys.argv) == 5 and sys.argv[1] == '--mods':
+        sys.exit(prepare_mods(*sys.argv[2:]))
     if len(sys.argv) < 3:
         sys.exit(__doc__)
     image, out, pattern = sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else ''

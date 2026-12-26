@@ -12,4 +12,5 @@ void event(const SDL_Event& event);
 void follow_window();
 void pads(PADStatus* four);             // the menu takes the controllers while it is open
 int frame_rate();                       // pictures a second: 0 is the display's own rate
+bool mods();                            // use them; counts at the start only
 } // namespace settings

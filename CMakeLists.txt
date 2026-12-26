@@ -99,6 +99,7 @@ target_compile_options(game_main PRIVATE -ffunction-sections)
 set_source_files_properties(${FZGX}/src/rel/main_rel/_prolog.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/prolog_prefix.h")
 
 set_source_files_properties(${FZGX}/src/rel/main_rel/load.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/load_prefix.h")
+set_source_files_properties(${FZGX}/src/rel/main_rel/game.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/room_prefix.h")
 
 # the shape of the picture (settings.cpp)
 set(SCREEN_PREFIX "-include;${CMAKE_SOURCE_DIR}/src/platform/screen_prefix.h")

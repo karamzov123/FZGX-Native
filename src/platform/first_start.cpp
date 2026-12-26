@@ -34,6 +34,8 @@ void set_variable(const char* name, const std::string& text) {
 #endif
 }
 
+bool s_own_saves;               // the player or a test says where they are
+
 bool is_game(const fs::path& folder) { return fs::is_directory(folder / "init") && fs::is_directory(folder / "port"); }
 
 // Of what tools/import_disc.py writes (FORMAT there). It goes up when files that were prepared earlier are wrong.
@@ -112,12 +114,74 @@ fs::path tool() {
   const fs::path beside = here() / "tools/import_disc.py";
   return fs::exists(beside) ? beside : fs::path(FZGX_SOURCE_DIR) / "tools/import_disc.py";
 }
-} // namespace
 
-void find_game_files(int argc, char** argv) {
+int run(std::vector<const char*> command) {
+  int result = -1;
+  if (SDL_Process* child = SDL_CreateProcess(command.data(), false)) {
+    SDL_WaitProcess(child, true, &result);
+    SDL_DestroyProcess(child);
+  }
+  return result;
+}
+
+void warn(const std::string& text) {
+  std::fprintf(stderr, "%s\n", text.c_str());
+  if (!std::getenv("FZGX_HEADLESS")) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "F-Zero GX", text.c_str(), nullptr);
+}
+
+fs::path data_folder() {
   char* data = SDL_GetPrefPath(nullptr, "fzgx");
   const fs::path home = data ? data : ".";
   SDL_free(data);
+  return home;
+}
+
+// Records and ghosts of a changed course or machine say nothing about the real ones.
+bool changes_records(const fs::path& ready) {
+  std::error_code none;
+  if (fs::exists(ready / "game/cardata.lz", none)) return true;
+  for (const fs::directory_entry& file : fs::directory_iterator(ready / "stage", none))
+    if (file.path().filename().string().rfind("COLI_COURSE", 0) == 0) return true;
+  return false;
+}
+} // namespace
+
+// Mods are folders in "mods" beside the settings, with files as on the console's disc. The game reads them in place of the disc's.
+void find_mods() {
+  std::error_code none;
+  const fs::path home = data_folder();
+  const char* named = std::getenv("FZGX_MODS");
+  const fs::path mods = named ? fs::path(named) : home / "mods", ready = home / (std::string("mods-ready-") + region().code);
+  fs::create_directories(mods, none);
+  bool any = false;
+  for (const fs::directory_entry& mod : fs::directory_iterator(mods, none)) any |= mod.is_directory(none);
+  if (!any) return;
+  const std::string program = python(), script = tool().string(), from = mods.string(), disc = std::getenv("FZGX_DISC"), to = ready.string();
+  const int result = run({program.c_str(), script.c_str(), "--mods", from.c_str(), disc.c_str(), to.c_str(), nullptr});
+  if (result != 0 && result != 2) return warn("The mods could not be prepared, so the game starts without them. This needs Python 3; the terminal says more.");
+  if (result == 2) {
+    std::string text = "Some files of your mods are left out:\n\n";
+    if (FILE* file = std::fopen((ready / "problems.txt").string().c_str(), "r")) {
+      char part[1500];
+      text.append(part, std::fread(part, 1, sizeof part, file));
+      std::fclose(file);
+    }
+    warn(text);
+  }
+  set_variable("FZGX_CHANGED_FILES", ready.string());
+  if (!changes_records(ready) || s_own_saves) return;
+  const fs::path saves = home / "mods-saves";
+  if (!fs::exists(saves, none)) {
+    fs::create_directories(saves, none);
+    for (const char* card : {"card_a", "card_b"})
+      if (fs::is_directory(home / card, none)) fs::copy(home / card, saves / card, fs::copy_options::recursive, none);
+  }
+  set_variable("FZGX_SAVES", saves.string());
+}
+
+void find_game_files(int argc, char** argv) {
+  const fs::path home = data_folder();
+  s_own_saves = std::getenv("FZGX_SAVES") || std::getenv("FZGX_HEADLESS");
   const char* named = std::getenv("FZGX_DISC");
   const fs::path folder = named ? fs::path(named) : fs::is_directory(region().folder) ? fs::path(region().folder) : home / region().folder;
   std::string image = argc > 1 && argv[1][0] != '-' ? argv[1] : "";
@@ -143,12 +207,7 @@ void find_game_files(int argc, char** argv) {
     }
     std::printf("Preparing the game's files\n");
     const std::string program = python(), script = tool().string(), from = plain.string(), to = fresh.string();
-    const char* command[] = {program.c_str(), script.c_str(), from.c_str(), to.c_str(), nullptr};
-    int result = -1;
-    if (SDL_Process* child = SDL_CreateProcess(command, false)) {
-      SDL_WaitProcess(child, true, &result);
-      SDL_DestroyProcess(child);
-    }
+    const int result = run({program.c_str(), script.c_str(), from.c_str(), to.c_str(), nullptr});
     if (packed) fs::remove(unpacked);
     if (result != 0) give_up("The game's files could not be prepared. It needs 2 GB of space and Python 3; the terminal says more.");
     const fs::path old = folder.string() + ".old";
