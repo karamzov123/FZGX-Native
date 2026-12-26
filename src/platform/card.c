@@ -20,6 +20,8 @@
 #include "host.h"
 #include "port.h"
 #include "port_region.h"
+#include "game/game_progress.h"
+#include "game/language.h"
 
 #define BLOCK 0x2000
 #define BLOCKS 2043             /* of the largest card */
@@ -277,10 +279,22 @@ static BOOL replay_is_sound(u8 *data, u32 size) {
     return b.at <= b.end;
 }
 
+/* The European game takes its language from the save, and all its texts by that number. */
+static BOOL save_is_sound(const u8 *save) {
+#if VERSION == VERSION_PAL
+    static GameProgress progress;
+    memcpy(&progress, save + 0x1C0, sizeof progress);
+    scramble((u8 *)&progress, word(save + 0x1C0 + 0x60, FALSE));
+    return progress.extra.language <= LANGUAGE_ITALIAN;
+#else
+    return TRUE;
+#endif
+}
+
 static BOOL is_sound(const char *name, u8 *file, u32 size) {
     u32 room = size - HEADER, inside;
     if (name[31]) return FALSE;
-    if (strncmp(name, "f_zero.", 7) == 0) return file[2] == 1 && room >= 0x59E0;
+    if (strncmp(name, "f_zero.", 7) == 0) return file[2] == 1 && room >= 0x59E0 && save_is_sound(file + HEADER);
     if (strncmp(name, "fzg", 3) == 0) return file[2] == 2 && room >= sizeof(GhostData) && ghost_is_sound(file + HEADER);
     if (strncmp(name, "fzc", 3) == 0) return file[2] == 3 && room >= 4 * sizeof(MachineRecord) && garage_is_sound(file + HEADER);
     if (strncmp(name, "fze", 3) == 0) return file[2] == 4 && hex_size(name + 3, 5, &inside) && inside == 0x2000 && inside <= room;
