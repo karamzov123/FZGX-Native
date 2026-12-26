@@ -12,6 +12,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "game/car_id.h"
+#include "game/machine_record.h"
+#include "game/main_rel/ghost_types.h"
 #include "game/replay_state.h"
 #include "types.h"
 #include "dolphin/card.h"
@@ -97,6 +99,54 @@ static void turn_save(u8 *save, BOOL console) {
     scramble(progress, key);
 }
 
+static u8 *turn_machine(u8 *record) {   /* MachineRecord */
+    return turn(turn_each(turn(record, "w28x"), 4, "h2xw3h2x2w16x8w8216x"), "8xw4xw4xw4x");
+}
+
+/* Replays are written bit by bit, the first bit of a byte being its lowest, and each number from its highest bit. */
+typedef struct Bits {
+    u8 *data;
+    u64 at, end;
+} Bits;
+
+static u32 take(Bits *b, int count) {
+    u32 v = 0;
+    for (; count; count--, b->at++) v = v << 1 | (b->at < b->end && b->data[b->at >> 3] >> (b->at & 7) & 1);
+    return v;
+}
+
+static void take_machine(Bits *b, MachineRecord *record) {
+    u32 i;
+    for (i = 0; i < sizeof *record; i++) ((u8 *)record)[i] = take(b, 8);
+}
+
+/* A replay with a garage machine holds its whole MachineRecord, as the console has it in memory. */
+static void turn_replay(u8 *data, u32 size) {
+    static MachineRecord record;
+    Bits b = {data, 0, size * 8ull};
+    u32 racers, i, k;
+    take(&b, 8 + 7 + 6);
+    b.at += 32 + 32;
+    racers = take(&b, 5);
+    b.at += 3 + 2 + 1 + 7;
+    for (i = 0; i < racers; i++) {
+        u32 human = take(&b, 1);
+        b.at += 6 + 5 + 7;
+        if (!human) continue;
+        b.at += 2;
+        if (!take(&b, 1)) continue;
+        if (b.at + sizeof record * 8 > b.end) return;
+        take_machine(&b, &record);
+        turn_machine((u8 *)&record);
+        b.at -= sizeof record * 8;
+        for (k = 0; k < sizeof record * 8; k++, b.at++) {
+            u8 bit = 1 << (b.at & 7);
+            if (((u8 *)&record)[k >> 3] >> (7 - (k & 7)) & 1) data[b.at >> 3] |= bit;
+            else data[b.at >> 3] &= ~bit;
+        }
+    }
+}
+
 /* The contents of one of the game's files; `console` says in which order they are now. */
 static void turn_contents(u8 *file, u32 size, BOOL console) {
     u8 *data = file + HEADER;
@@ -104,9 +154,9 @@ static void turn_contents(u8 *file, u32 size, BOOL console) {
     if (file[2] == 1 && size >= HEADER + 0x59E0) turn_save(data, console);
     if (file[2] == 2 && size >= HEADER + 0x3EA8) turn_each(turn(data, "24xh2x2w2xh"), 1000, "4x2h2w");  /* GhostData */
     if (file[2] == 3 && size >= HEADER + 0x20700)
-        for (i = 0; i < 4; i++)                                                                         /* MachineRecord */
-            data = turn(turn_each(turn(data, "w28x"), 4, "h2xw3h2x2w16x8w8216x"), "8xw4xw4xw4x");
-    /* 4, emblems, are pixels; 5, replays, are written byte by byte */
+        for (i = 0; i < 4; i++) data = turn_machine(data);
+    if (file[2] == 5) turn_replay(data, size - HEADER);
+    /* 4, emblems, are pixels */
 }
 
 /* A file between the disk and memory. `serial`: what the game's own file has to name as its card, when it comes from the disk. */
@@ -145,52 +195,93 @@ static BOOL hex_size(const char *digits, int count, u32 *size) {
     return TRUE;
 }
 
+/* The game finds the files, names and values of a part by its number: 25 bodies, then 25 cockpits, then 25 boosters. */
+static BOOL parts_are_sound(u32 body, u32 cockpit, u32 booster) {
+    return body < 25 && cockpit - 25 < 25 && booster - 50 < 25;
+}
+
+/* In the host's order. A machine that is not in use has its numbers read in some places as well. */
+static BOOL machine_is_sound(const MachineRecord *m) {
+    int i;
+    if (m->entrant.car >= CAR_PLAYER_MADE + 4 || m->entrant.emblem_count > 4) return FALSE;
+    if (m->flags & MACHINE_FROM_PARTS) {
+        if (!parts_are_sound(m->parts[0].id, m->parts[1].id, m->parts[2].id)) return FALSE;
+    } else {
+        for (i = 0; i < 3; i++)
+            if (m->parts[i].id >= 75) return FALSE;
+        if (m->flags & MACHINE_IN_USE && m->car > CAR_RAINP) return FALSE;
+    }
+    for (i = 0; i < 4; i++)             /* an emblem is on one of at most three pieces */
+        if (m->emblems[i].flags & EMBLEM_IN_USE && (m->emblems[i].part < 0 || m->emblems[i].part > 2)) return FALSE;
+    return TRUE;
+}
+
+static BOOL garage_is_sound(const u8 *data) {
+    static MachineRecord record;
+    int i;
+    for (i = 0; i < 4; i++) {
+        memcpy(&record, data + i * sizeof record, sizeof record);
+        if (!machine_is_sound(&record)) return FALSE;
+    }
+    return TRUE;
+}
+
+/* The game writes parts exactly for the numbers from 41 up. */
+static BOOL ghost_is_sound(const u8 *data) {
+    GhostHeader h;
+    memcpy(&h, data, sizeof h);
+    if (h.frame_num < 1 || h.frame_num > GHOST_MAX_FRAMES || h.car >= CAR_PLAYER_MADE + 4) return FALSE;
+    return h.has_parts ? parts_are_sound(h.body, h.cockpit, h.booster) : h.car <= CAR_RAINP;
+}
+
 /* As replay_mode_read_replay and replay_mode_read_replay_events read it. The game has room for four players, who are the
  * first racers, four events and REPLAY_INPUT_MAX inputs, and does not look where the file ends. */
-static BOOL replay_is_sound(const u8 *data, u32 size) {
-    u64 at = 8, end = size * 8ull;
+static BOOL replay_is_sound(u8 *data, u32 size) {
+    static MachineRecord record;
+    Bits b = {data, 8, size * 8ull};
     u32 version, racers, events, inputs, place, taken = 0, humans = 0, i;
-#define BITS(count) ({ u32 v = 0; int n; for (n = 0; n < (count); n++, at++) v = v << 1 | (at < end && data[at >> 3] >> (at & 7) & 1); v; })
     if (size > 0x8C000) return FALSE;                   /* the game's buffer */
-    version = BITS(7);
-    at += 6 + 32 + 32;
-    racers = BITS(5);
-    at += 3 + 2 + 1 + 7;
+    version = take(&b, 7);
+    b.at += 6 + 32 + 32;
+    racers = take(&b, 5);
+    b.at += 3 + 2 + 1 + 7;
     if (version < 3 || racers < 1 || racers > 30) return FALSE;     /* the USA game writes version 5 */
     for (i = 0; i < racers; i++) {
-        u32 human = BITS(1);
-        if (BITS(6) >= CAR_PLAYER_MADE + 4) return FALSE;
-        place = BITS(5);                                /* on the grid: each once */
+        u32 human = take(&b, 1);
+        if (take(&b, 6) >= CAR_PLAYER_MADE + 4) return FALSE;
+        place = take(&b, 5);                                /* on the grid: each once */
         if (place >= racers || taken >> place & 1) return FALSE;
         taken |= 1u << place;
-        at += 7;
+        b.at += 7;
         if (!human) continue;
         if (i >= 4) return FALSE;
         humans++;
-        at += 2;
-        if (BITS(1)) at += 0x81C0 * 8;                  /* a MachineRecord */
+        b.at += 2;
+        if (take(&b, 1)) {
+            take_machine(&b, &record);
+            if (!machine_is_sound(&record)) return FALSE;
+        }
     }
-    at += humans * (version >= 4 ? 3 : 2) + (version >= 5 ? 20 : 0);
-    events = BITS(8);
+    b.at += humans * (version >= 4 ? 3 : 2) + (version >= 5 ? 20 : 0);
+    events = take(&b, 8);
     if (events > 4) return FALSE;
     while (events--) {
-        at += 14 + 14 + 4;
-        if (BITS(5) >= racers || BITS(5) >= racers) return FALSE;
-        at += 3 * 5 + (humans + 1) * 6 * 32;
+        b.at += 14 + 14 + 4;
+        if (take(&b, 5) >= racers || take(&b, 5) >= racers) return FALSE;
+        b.at += 3 * 5 + (humans + 1) * 6 * 32;
     }
-    inputs = BITS(14) + 1;
+    inputs = take(&b, 14) + 1;
     if (inputs > REPLAY_INPUT_MAX) return FALSE;
-    at += inputs * 54;
-#undef BITS
-    return at <= end;
+    b.at += inputs * 54;
+    return b.at <= b.end;
 }
 
-static BOOL is_sound(const char *name, const u8 *file, u32 size) {
+static BOOL is_sound(const char *name, u8 *file, u32 size) {
     u32 room = size - HEADER, inside;
     if (name[31]) return FALSE;
     if (strncmp(name, "f_zero.", 7) == 0) return file[2] == 1 && room >= 0x59E0;
-    if (strncmp(name, "fzg", 3) == 0) return file[2] == 2 && room >= 0x3EA8 && (file[HEADER + 0x18] | file[HEADER + 0x19] << 8) <= 1000;
-    if (strncmp(name, "fzc", 3) == 0) return file[2] == 3 && room >= 0x20700;
+    if (strncmp(name, "fzg", 3) == 0) return file[2] == 2 && room >= sizeof(GhostData) && ghost_is_sound(file + HEADER);
+    if (strncmp(name, "fzc", 3) == 0) return file[2] == 3 && room >= 4 * sizeof(MachineRecord) && garage_is_sound(file + HEADER);
     if (strncmp(name, "fze", 3) == 0) return file[2] == 4 && hex_size(name + 3, 5, &inside) && inside == 0x2000 && inside <= room;
     if (strncmp(name, "fzr", 3) == 0) return file[2] == 5 && hex_size(name + 3, 8, &inside) && inside <= room && replay_is_sound(file + HEADER, inside);
     return TRUE;                                        /* the game opens no others */
