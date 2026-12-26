@@ -7,6 +7,8 @@
 #include <cstring>
 
 #include "dolphin/gx/__gx.h"
+#include "settings.hpp"
+#include "smooth.hpp"
 #include "gfx/texture.hpp"
 
 namespace fifo = aurora::gx::fifo;
@@ -112,7 +114,10 @@ u8 port_GXGetTexObjMipMap(const PackedTexObj* p) { return p->flags & 1; }
 
 // These two replace the game's (tools/weaken): the command would cut the list's address to 32 bits, and the cull mode lives in a
 // register that Aurora shadows too.
-void av_disp_call_display_list(void* list, u32 size) { GXCallDisplayList(list, size); }
+void av_disp_call_display_list(void* list, u32 size) {
+  smooth::drawing(list);
+  GXCallDisplayList(list, size);
+}
 
 extern s32 av_disp_hw_cull_mode;
 void av_disp_set_hw_cull_mode(s32 mode) {
@@ -126,6 +131,7 @@ void av_disp_set_hw_cull_mode(s32 mode) {
 // ---- frames ----
 #include <aurora/aurora.h>
 #include <aurora/event.h>
+#include <aurora/gfx.h>
 #include <dolphin/gx/GXAurora.h>
 #include <dolphin/pad.h>
 #include <cstdio>
@@ -187,27 +193,52 @@ void port_quit() {
   std::_Exit(0);
 }
 
+static void handle_events() {
+  for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; ++e) {
+    if (e->type == AURORA_EXIT) port_quit();
+    if (e->type == AURORA_SDL_EVENT) settings::event(e->sdl);
+  }
+  settings::follow_window();
+}
+
+static void take_picture(unsigned name) {
+  Picture p{name, 0, 0};
+  if (AuroraReadbackCaptureColor(s_stream, name, &p.w, &p.h)) s_waiting.push_back(p);
+}
+
 // The game has finished a picture and waits for the retrace.
 void port_show_frame() {
   if (!s_show) return;
   s_show = false;
   ++s_frames;
+  const int more = smooth::end_frame();         // pictures to show besides this one; -1: not even this one
   capture_peeks();
-  if (s_picture_every) {
-    save_pictures();
-    if (s_frames % s_picture_every == 0) {
-      Picture p{s_frames, 0, 0};
-      if (AuroraReadbackCaptureColor(s_stream, s_frames, &p.w, &p.h)) s_waiting.push_back(p);
-    }
-  }
+  const bool picture = s_picture_every && s_frames % s_picture_every == 0;
+  if (s_picture_every) save_pictures();
+  if (picture) take_picture(s_frames);
+  aurora_enable_present(more >= 0);
+  if (more >= 0) settings::draw();
+  smooth::wait(0);
   aurora_end_frame();
-  for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; ++e)
-    if (e->type == AURORA_EXIT) port_quit();
+  handle_events();
+  for (int i = 1; i <= more; ++i) {
+    begin_frame();
+    if (smooth::draw_again(i)) {
+      if (picture) take_picture(s_frames + i * 100000);        // named by which picture of the frame it is
+      settings::draw();
+      smooth::wait(i);
+    } else {
+      aurora_enable_present(false);             // too late for it
+    }
+    aurora_end_frame();
+    handle_events();
+  }
   if (s_last_frame && s_frames >= unsigned(s_last_frame)) {
     std::printf("%u frames\n", s_frames);
     port_quit();
   }
   begin_frame();
+  smooth::begin_frame();
 }
 
 // ---- the game's two command buffers: commands are already on their way, so these only remember what they are told ----
@@ -315,6 +346,7 @@ u32 port_PADRead(u8* out) {
     last[i] = a;
   }
   if (scripted(status[0], 0)) for (int i = 1; i < 4; ++i) if (!scripted(status[i], i)) status[i].err = -1;
+  settings::pads(status);
   for (int i = 0; i < 4; ++i) {
     std::memcpy(out + i * kPadSize, &status[i], kPadSize);
     s_connected[i] = status[i].err != PAD_ERR_NO_CONTROLLER;

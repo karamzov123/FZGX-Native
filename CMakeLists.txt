@@ -4,6 +4,7 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 20)
 set(AURORA_ENABLE_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
+set(CMAKE_FIND_PACKAGE_TARGETS_GLOBAL ON)     # nod::nod, for first_start.cpp
 add_subdirectory(extern/aurora EXCLUDE_FROM_ALL)
 
 set(FZGX ${CMAKE_SOURCE_DIR}/extern/fzgx)
@@ -35,6 +36,7 @@ add_library(game_gfx OBJECT
   ${FZGX}/src/dol/av/mathutil.c ${FZGX}/src/dol/av/mathutil_vec.c
   ${FZGX}/src/dol/av/mathutil_quat.c ${FZGX}/src/dol/mtx/mtx44.c)
 target_link_libraries(game_gfx PRIVATE game_flags)
+set_source_files_properties(${FZGX}/src/dol/av/gxutil.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/gxutil_prefix.h")
 # gx_bridge.cpp has its own versions of these two; calls inside avdisp.c have to reach them.
 set_source_files_properties(${FZGX}/src/dol/av/avdisp.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/avdisp_prefix.h")
 
@@ -79,6 +81,11 @@ set_source_files_properties(${FZGX}/src/rel/main_rel/_prolog.c PROPERTIES COMPIL
 
 set_source_files_properties(${FZGX}/src/rel/main_rel/load.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/load_prefix.h")
 
+# the shape of the picture (settings.cpp)
+set(SCREEN_PREFIX "-include;${CMAKE_SOURCE_DIR}/src/platform/screen_prefix.h")
+set_source_files_properties(${FZGX}/src/rel/main_rel/prog.c ${FZGX}/src/rel/main_rel/prog_b.c PROPERTIES COMPILE_OPTIONS "-DSCREEN_OWN_VERSIONS;${SCREEN_PREFIX}")
+set_source_files_properties(${FZGX}/src/rel/main_rel/sprite.c ${FZGX}/src/rel/main_rel/font.c PROPERTIES COMPILE_OPTIONS "${SCREEN_PREFIX}")
+
 # One object per module, its data in sections of its own, so that modules.c can make it fresh.
 set(MODULE_OBJECTS)
 foreach(_m car_colchg customize interview movie movie_module option pilotpoint profile replay sel story title winning)
@@ -95,6 +102,8 @@ foreach(_m car_colchg customize interview movie movie_module option pilotpoint p
   list(APPEND MODULE_OBJECTS ${CMAKE_CURRENT_BINARY_DIR}/${_m}.module.o)
 endforeach()
 
-add_executable(fzgx src/platform/main.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> ${MODULE_OBJECTS})
-target_link_libraries(fzgx PRIVATE gx_bridge aurora::core aurora::gx aurora::vi aurora::pad)
+set_source_files_properties(src/platform/smooth.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/extern/aurora/lib)
+add_executable(fzgx src/platform/main.cpp src/platform/first_start.cpp src/platform/settings.cpp src/platform/smooth.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> ${MODULE_OBJECTS})
+target_compile_definitions(fzgx PRIVATE FZGX_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_link_libraries(fzgx PRIVATE nod::nod gx_bridge aurora::core aurora::gx aurora::vi aurora::pad)
 target_link_options(fzgx PRIVATE -no-pie -Wl,--gc-sections)

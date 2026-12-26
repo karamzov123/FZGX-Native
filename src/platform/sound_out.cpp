@@ -9,6 +9,7 @@ constexpr int kMostWanted = 160;
 static bool s_playing;
 static int s_wanted = 60;      // milliseconds of sound to have ready
 static std::FILE* s_sound_file;
+static float s_volume = 1.f;
 static void open_sound() {
   static bool tried;
   if (tried) return;
@@ -25,6 +26,7 @@ static void open_sound() {
     if (SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(s_sound), &device, &frames) && device.freq > 0)
       s_wanted = std::clamp(40 + 2 * frames * 1000 / device.freq, 60, kMostWanted);
     if (std::getenv("FZGX_TRACE_SOUND")) std::fprintf(stderr, "sound: pieces of %d at %d Hz, %d ms ahead\n", frames, device.freq, s_wanted);
+    SDL_SetAudioStreamGain(s_sound, s_volume);
     SDL_ResumeAudioStreamDevice(s_sound);
   } else std::fprintf(stderr, "no sound: %s\n", SDL_GetError());
 }
@@ -40,6 +42,10 @@ int port_sound_missing() {
     s_playing = false;
   }
   return std::max(s_wanted - queued, 0);
+}
+void port_sound_volume(float volume) {
+  s_volume = volume;
+  if (s_sound) SDL_SetAudioStreamGain(s_sound, volume);
 }
 void port_sound_out(const int16_t* samples, int count) {
   if (s_sound) SDL_PutAudioStreamData(s_sound, samples, count * 4), s_playing = true;

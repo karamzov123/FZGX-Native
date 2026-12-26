@@ -27,6 +27,11 @@
 /* the console's generator: races depend on its sequence */
 #define rand game_rand
 #define srand game_srand
+/* The picture can have any shape here (settings.cpp). */
+#define screen_is_wide port_screen_is_wide
+#define get_aspect_ratio port_get_aspect_ratio
+extern float port_sprite_wide_scale(void);
+#define SPRITE_WIDE_SCALE port_sprite_wide_scale()
 #ifndef PORT_PLATFORM
 /* the console's formatting: it prints nothing for a NULL string, and the game counts on that */
 #define sprintf game_sprintf

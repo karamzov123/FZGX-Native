@@ -1,11 +1,14 @@
-// fzgx: opens the window and runs the game.
-//   FZGX_DISC=folder       what tools/import_disc.py wrote (default: disc)
+// fzgx [DISC IMAGE]: opens the window and runs the game.
+//   FZGX_DISC=folder       the prepared files (default: ./disc, then ~/.local/share/fzgx/disc)
 //   FZGX_SAVES=folder      memory cards, card_a and card_b in it (default: ~/.local/share/fzgx)
 //   FZGX_HEADLESS=1        no window
 //   FZGX_FIXED_CLOCK=1     time follows the frames, as fast as they come: two runs are the same
+//   FZGX_SET="shape=2 scale=3"    settings for this run (settings.cpp has the names); they are not saved
 //   FZGX_FRAMES=N, FZGX_PICTURES=N, FZGX_TRACE_DISC=1    for tests
 #include <aurora/aurora.h>
 #include <aurora/pad.hpp>
+#include "first_start.hpp"
+#include "settings.hpp"
 #include <cstdio>
 #include <cstdlib>
 
@@ -37,13 +40,15 @@ static void bind_keyboard() {
 
 int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
+  find_game_files(argc, argv);
   AuroraConfig config{};
   config.appName = "fzgx";
   config.desiredBackend = BACKEND_AUTO;
   config.logCallback = log_line;
   config.gxProcessingMode = GX_PROCESSING_INLINE;
   config.windowWidth = 1280;
-  config.windowHeight = 960;
+  config.windowHeight = 720;
+  settings::load(config);
   if (std::getenv("FZGX_HEADLESS")) {
     config.surface.type = AURORA_SURFACE_HEADLESS;
     config.surface.width = 640;
@@ -52,6 +57,7 @@ int main(int argc, char** argv) {
   }
   aurora_initialize(argc, argv, &config);
   if (!std::getenv("FZGX_HEADLESS")) bind_keyboard();
+  settings::apply();
   port_start_frames();
   port_run_game();
   aurora_shutdown();

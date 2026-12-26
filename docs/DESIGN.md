@@ -8,9 +8,12 @@ possible with emulator-based projects, so being first to "playable" is not the g
 **Goals.** USA version on 64-bit Linux first, then Windows, then the European and Japanese versions. Fixes that belong in the game source go
 back to the decomp, where all 48 executables must stay identical.
 
-**Not now.** Widescreen, high frame rates (the game's logic runs at 60 steps a second), mods, online play.
+**Not now.** Mods, online play.
 
-**Never.** Game data in this repository; publishing without the owner's word.
+**Added on the owner's word (2026-12-26).** A settings menu, any picture shape, more pictures a second, larger resolutions, screen filters and
+starting from a disc image. The game's logic stays at 60 steps a second: `smooth.cpp` draws the pictures in between.
+
+**Never.** Game data in this repository.
 
 ## Approaches considered
 

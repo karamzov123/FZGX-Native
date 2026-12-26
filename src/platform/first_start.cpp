@@ -1,0 +1,99 @@
+// The port reads a folder that tools/import_disc.py wrote. Given a disc image (.iso, .gcm, .rvz and others that nod reads), or
+// asked for one on the first start, this unpacks it if it has to and runs that tool.
+#include "first_start.hpp"
+
+#include <SDL3/SDL.h>
+#include <nod.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+extern char** environ;
+
+namespace {
+bool is_game(const fs::path& folder) { return fs::is_directory(folder / "init") && fs::is_directory(folder / "port"); }
+
+[[noreturn]] void give_up(const std::string& text) {
+  std::fprintf(stderr, "%s\n", text.c_str());
+  if (!std::getenv("FZGX_HEADLESS")) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "F-Zero GX", text.c_str(), nullptr);
+  std::exit(1);
+}
+
+std::string ask() {
+  if (std::getenv("FZGX_HEADLESS") || !SDL_InitSubSystem(SDL_INIT_VIDEO)) return {};
+  SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "F-Zero GX",
+      "Choose your disc image of the USA version (.iso, .gcm or .rvz).\nIts files are prepared once, which takes a few seconds.", nullptr);
+  static std::atomic<int> state;
+  static std::string chosen;
+  static const SDL_DialogFileFilter filter[] = {{"Disc images", "iso;gcm;rvz;wia;ciso;gcz"}, {"All files", "*"}};
+  SDL_ShowOpenFileDialog([](void*, const char* const* files, int) {
+    if (files && *files) chosen = *files;
+    state = 1;
+  }, nullptr, nullptr, filter, 2, nullptr, false);
+  while (!state) SDL_PumpEvents(), SDL_Delay(20);
+  return chosen;
+}
+
+// Everything but a plain image is unpacked to one first.
+void unpack(const fs::path& image, const fs::path& to) {
+  NodDiscOptions options{};
+  NodHandle* opened = nullptr;
+  if (nod_disc_open(image.c_str(), &options, &opened) != NOD_RESULT_OK) give_up(image.string() + ": " + nod_error_message());
+  const std::unique_ptr<NodHandle, decltype(&nod_free)> disc(opened, nod_free);
+  const std::unique_ptr<FILE, decltype(&std::fclose)> file(std::fopen(to.c_str(), "wb"), std::fclose);
+  if (!file) give_up("Cannot write " + to.string());
+  std::vector<uint8_t> part(1 << 20);
+  uint64_t done = 0;
+  for (int64_t n; (n = nod_read(disc.get(), part.data(), part.size())) != 0; done += uint64_t(n))
+    if (n < 0 || std::fwrite(part.data(), 1, size_t(n), file.get()) != size_t(n)) give_up("Unpacking " + image.string() + " stopped: disk full or damaged image");
+  if (std::fflush(file.get()) || done != nod_disc_size(disc.get())) give_up("Unpacking " + image.string() + " stopped: disk full or damaged image");
+}
+
+fs::path tool() {
+  const fs::path beside = fs::read_symlink("/proc/self/exe").parent_path() / "tools/import_disc.py";
+  return fs::exists(beside) ? beside : fs::path(FZGX_SOURCE_DIR) / "tools/import_disc.py";
+}
+} // namespace
+
+void find_game_files(int argc, char** argv) {
+  char* data = SDL_GetPrefPath(nullptr, "fzgx");
+  const fs::path home = data ? data : ".";
+  SDL_free(data);
+  const char* named = std::getenv("FZGX_DISC");
+  const fs::path folder = named ? fs::path(named) : fs::is_directory("disc") ? fs::path("disc") : home / "disc";
+  std::string image = argc > 1 && argv[1][0] != '-' ? argv[1] : "";
+  if (image.empty() && !is_game(folder)) image = ask();
+  if (image.empty() && !is_game(folder)) give_up("No game files. Start it with your disc image: fzgx path/to/game.iso");
+  if (!image.empty() && !is_game(folder)) {
+    if (!fs::exists(image)) give_up(image + " does not exist");
+    fs::path plain = image;
+    const std::string kind = plain.extension();
+    const fs::path unpacked = folder.string() + ".unpacked.iso", fresh = folder.string() + ".new";
+    const bool packed = strcasecmp(kind.c_str(), ".iso") && strcasecmp(kind.c_str(), ".gcm");
+    fs::create_directories(fs::absolute(folder).parent_path());
+    if (packed) {
+      std::printf("Unpacking %s\n", image.c_str());
+      unpack(image, unpacked);
+      plain = unpacked;
+    }
+    std::printf("Preparing the game's files, once\n");
+    const std::string script = tool(), from = plain, to = fresh;
+    const char* command[] = {"python3", script.c_str(), from.c_str(), to.c_str(), nullptr};
+    pid_t child;
+    int result = -1;
+    if (posix_spawnp(&child, "python3", nullptr, nullptr, const_cast<char**>(command), environ) == 0) waitpid(child, &result, 0);
+    if (packed) fs::remove(unpacked);
+    if (result != 0) give_up("The game's files could not be prepared. It needs the USA disc (GFZE01), 2 GB of space and Python 3; the terminal says more.");
+    fs::rename(fresh, folder);
+  }
+  setenv("FZGX_DISC", folder.c_str(), 1);
+}

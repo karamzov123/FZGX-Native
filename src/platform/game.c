@@ -1,6 +1,10 @@
 /* The game's own start-up without what only the console needs: exception vectors, page tables, and the two loaders that
  * decrypt and unpack the main module. Compiled with the game's headers. */
+#include "game/game_camera.h"
+#include "rel/main_rel/perspective.h"
 #include "port.h"
+#include "dol/av.h"
+#include "mathutil_data.h"
 #include "dol/avfile.h"
 #include "dolphin/os_address.h"
 #include "game/language.h"
@@ -138,9 +142,30 @@ static void port_direct_start_frame(void) {
     }
 }
 
+const f32 *port_view_matrix(void) { return (const f32 *)av_system_mathutil_data->mtxB; }
+const f32 *port_matrix_a(void) { return (const f32 *)av_system_mathutil_data->mtxA; }
+
+/* The picture got another shape: views keep theirs from when they were set up. */
+extern float port_get_aspect_ratio(void);
+extern GameCamera *game_camera_entries;
+extern LiveCamera *live_camera;
+static void follow_aspect(void) {
+    static float last;
+    float now = port_get_aspect_ratio(), fovy, aspect, near, far;
+    int i;
+    if (last != 0.0f && now != last) {
+        for (i = 0; game_camera_entries && i < 4; i++) game_camera_entries[i].asp *= now / last;
+        if (live_camera) live_camera->asp *= now / last;
+        get_perspective(&fovy, &aspect, &near, &far);
+        if (near > 0.0f) set_perspective(fovy, aspect * now / last, near, far);
+    }
+    last = now;
+}
+
 void port_test_frame(void) {
     static int on = -1;
     CarBody *car;
+    follow_aspect();
     port_direct_start_frame();
     car = car_get_first_body();
     if (on < 0) on = getenv("FZGX_AUTODRIVE") != 0;

@@ -275,6 +275,12 @@ void port_next_retrace(void) {
         if (threads[i].state == RETRACE) threads[i].state = READY;
 }
 
+/* When the picture that the game is working on is due, in the time of clock_gettime. */
+u64 port_retrace_ns(void) {
+    u64 ticks = start_ticks + retraces * TICKS_PER_RETRACE;
+    return ticks / TICKS_PER_SECOND * 1000000000ull + ticks % TICKS_PER_SECOND * 1000000000ull / TICKS_PER_SECOND;
+}
+
 /* Time that passed without anybody waiting for it: loops that only ask for the count depend on this. */
 u32 VIGetRetraceCount(void) {
     static unsigned asked;

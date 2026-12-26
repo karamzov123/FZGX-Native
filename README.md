@@ -5,14 +5,14 @@ controllers. No game data is in this repository: you need your own copy of the U
 
 ## Status
 
-Runs on 64-bit Linux, with sound, rumble and saves. `docs/DESIGN.md` has the goals and milestones.
+Runs on 64-bit Linux, with sound, rumble and saves, in any picture shape and at up to 240 pictures a second. `docs/DESIGN.md` has the goals and milestones.
 
 | | |
 |---|---|
 | Tried and working | Grand Prix (a full cup), all 26 Grand Prix and AX courses, two-player VS Battle, Practice, Time Attack, Story chapter 1 with its videos, building a machine in the Garage |
 | Not tried yet | Story chapters 2 to 9, saves and replays from a console, three and four players, Windows |
 
-`extern/aurora` is Aurora with four fixes of ours; they are on this repository's `aurora` branch.
+`extern/aurora` is Aurora with four fixes and three additions of ours (picture shape, screen filters, drawing a frame again); they are on this repository's `aurora` branch.
 
 ## Build and run
 
@@ -23,11 +23,26 @@ git clone https://github.com/karamzov123/fzero-gx-pc.git && cd fzero-gx-pc
 git submodule update --init --recursive
 cmake -S . -B build/dev -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
 ninja -C build/dev fzgx
-python3 tools/import_disc.py path/to/disc.iso disc     # once; writes 1.6 GB
-build/dev/fzgx
+build/dev/fzgx path/to/disc.iso     # or .rvz; later just build/dev/fzgx
 ```
 
-`FZGX_DISC` names another folder for the imported disc.
+The first start prepares the game's files in `~/.local/share/fzgx/disc` (1.6 GB); the disc image is not needed after that. Without a disc
+image it asks for one. `FZGX_DISC` names another folder for the files.
+
+## Settings
+
+F1, or Z and Start together on a controller, opens the menu. F11 or Alt+Enter: fullscreen.
+
+| | |
+|---|---|
+| Picture shape | Fills the window by default, also on very wide screens. 16:9 is the game's own wide mode; other wide shapes show more or less at the sides |
+| Resolution | The window's, or 1 to 6 times the console's |
+| Frame rate | 30 to 240, or the display's. The game itself always runs at 60 steps a second; above that, pictures in between are drawn. Those come up to 1/60 second later, and sparks, smoke and the 2D parts still move at 60. With vertical sync on, the display's rate is the limit |
+| Antialiasing | Draws four times the pixels |
+| Screen filter | Area scaling, scanlines, CRT |
+| Volume | |
+
+They are saved in `~/.local/share/fzgx/settings.txt`.
 
 ## Controls
 
