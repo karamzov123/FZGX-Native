@@ -15,6 +15,13 @@ starting from a disc image. The game's logic stays at 60 steps a second: `smooth
 
 **Never.** Game data in this repository.
 
+**To do.**
+
+- Faster game code: measure where a frame's time goes, look at whether and how other ports of decompiled games change their game code for
+  speed, then optimize ours. Results must stay the same: replays and ghosts depend on every step.
+- Stricter checks of save files, Story chapters 2 to 9 played to the end, a test on real Windows.
+- Custom tracks, then online play.
+
 ## Approaches considered
 
 | Approach | Trade-off |
