@@ -26,6 +26,8 @@ def disc_files(image):
         while i >= folders[-1][0]:
             folders.pop()
         text = table[12 * count + (name & 0xFFFFFF):].split(b'\0', 1)[0].decode('latin1')
+        if text in ('', '.', '..') or re.search(r'[/\\:]', text):      # a changed disc could name a file outside the folder
+            sys.exit(f'{image}: file {i} has the name {text!r}')
         if name >> 24:
             folders.append((size, f'{folders[-1][1]}{text}/'))
         else:
@@ -100,6 +102,35 @@ def archive(data):
     return bytes(out)
 
 
+def car_data(data):
+    """game/cardata.lz: unpacked, with the names filled in as main_load_car_data does, for the address the game uses"""
+    plain, base, old, new = avlz.decompress(data).ljust(0x6000, b'\0'), 0x23800000, 0xB4, 0xB8
+    where = {}      # start of each block in the file -> in CarData (game/machine_parameters.h) with 64-bit names
+    at = 0
+    for start, count, tail in ((0, 41, 0x1F04 - 0x1CD4), (0x1F04, 75, 0xC40)):
+        at += -at % 8
+        where[start] = at
+        at += count * new
+        where[start + count * old] = at
+        at += tail
+    out = bytearray(at + -at % 8)
+
+    def machine(start, index, name):
+        record = plain[start + index * old:][:old]
+        words = struct.unpack('<45I', record)
+        struct.pack_into('<QI', out, where[start] + index * new, base + name, words[1])
+        struct.pack_into('<43I', out, where[start] + index * new + 12, *words[2:])
+    name = where[0x1CD4] + 0xC
+    out[where[0x1CD4]:where[0x1CD4] + 0x230] = plain[0x1CD4:0x1F04]
+    for i in range(40, -1, -1):
+        machine(0, i, name)
+        name = out.index(b'\0', name) + 1
+    out[where[0x53C0]:where[0x53C0] + 0xC40] = plain[0x53C0:0x6000]
+    for i in range(75):
+        machine(0x1F04, i, where[0x53C0])
+    return bytes(out)
+
+
 CONVERTERS = [
     (r'\.gma$', models.model_archive), (r'\.tpl$', models.texture_list), (r'\.arc$', archive),
     (r'\.skl$', hostconv.skeleton), (r'\.mta$', hostconv.motions), (r'\.mal$', hostconv.motion_list),
@@ -112,7 +143,9 @@ CONVERTERS = [
 
 
 def convert(name, data):
-    if name.endswith('.lz') and 'cardata' not in name:
+    if name == 'cardata.lz':
+        return car_data(data)
+    if name.endswith('.lz'):
         plain = avlz.decompress(data)
         done = convert(name[:-3], plain)
         return data if done is plain else hostconv.pack(done)
@@ -120,6 +153,25 @@ def convert(name, data):
         if re.search(pattern, name) and data:
             return function(data)
     return data
+
+
+BOOT_PICTURE = 0x80095EC0, 0x8C000        # boot_picture_image in main.dol
+
+
+def boot_picture(image, out):
+    """The logo at start-up is data of the main program, not a file."""
+    with open(image, 'rb') as f:
+        f.seek(0x420)
+        dol = struct.unpack('>I', f.read(4))[0]
+        f.seek(dol)
+        head = struct.unpack('>54I', f.read(0xD8))
+        for offset, address, size in zip(head[:18], head[18:36], head[36:54]):
+            if address <= BOOT_PICTURE[0] and BOOT_PICTURE[0] + BOOT_PICTURE[1] <= address + size:
+                f.seek(dol + offset + BOOT_PICTURE[0] - address)
+                pathlib.Path(out, 'port').mkdir(parents=True, exist_ok=True)
+                pathlib.Path(out, 'port', 'boot_picture.bin').write_bytes(f.read(BOOT_PICTURE[1]))
+                return
+    sys.exit(f'{image}: no boot picture')
 
 
 def one(job):
@@ -144,6 +196,7 @@ def main():
     image, out, pattern = sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else ''
     jobs = [(image, out, n, *place) for n, place in disc_files(image).items() if re.search(pattern, n)]
     jobs.sort(key=lambda j: -j[4] * ('.lz' in j[2]))
+    boot_picture(image, out)
     slow, bad = [], 0
     with cf.ProcessPoolExecutor(max(1, min(12, os.cpu_count() - 2))) as pool:
         for name, error, seconds in pool.map(one, jobs, chunksize=4):

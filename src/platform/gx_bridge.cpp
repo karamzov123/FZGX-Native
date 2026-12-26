@@ -87,3 +87,114 @@ void av_disp_set_hw_cull_mode(s32 mode) {
   GX_WRITE_RAS_REG(__gx->genMode);
 }
 }
+
+// ---- frames ----
+#include <aurora/aurora.h>
+#include <aurora/event.h>
+#include <dolphin/gx/GXAurora.h>
+#include <dolphin/pad.h>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+namespace {
+bool s_show;            // the game named the picture to show at the next retrace
+unsigned s_frames;
+int s_picture_every;    // FZGX_PICTURES=N: every Nth frame goes to build/frames
+int s_last_frame;       // FZGX_FRAMES=N: stop after N frames
+AuroraReadbackStream s_stream;
+struct Picture { unsigned frame; u32 w, h; };
+std::vector<Picture> s_waiting;
+
+void begin_frame() {
+  while (!aurora_begin_frame()) {}
+}
+
+void save_pictures() {
+  static std::vector<u8> pixels;
+  for (size_t i = 0; i < s_waiting.size();) {
+    const Picture p = s_waiting[i];
+    pixels.resize(size_t(p.w) * p.h * 4);
+    AuroraReadbackDest dest{p.frame, pixels.data(), static_cast<u32>(pixels.size()), GX_FALSE};
+    if (!AuroraReadbackGet(s_stream, &dest, 1) || !dest.found) { ++i; continue; }
+    char name[64];
+    std::snprintf(name, sizeof name, "build/frames/%05u.ppm", p.frame);
+    if (FILE* f = std::fopen(name, "wb")) {
+      std::fprintf(f, "P6\n%u %u\n255\n", p.w, p.h);
+      for (size_t k = 0; k < pixels.size(); k += 4) std::fwrite(&pixels[k], 1, 3, f);
+      std::fclose(f);
+    }
+    s_waiting.erase(s_waiting.begin() + i);
+  }
+}
+} // namespace
+
+extern "C" {
+void port_start_frames() {
+  if (const char* n = std::getenv("FZGX_PICTURES")) s_picture_every = std::atoi(n), s_stream = AuroraReadbackCreateStream();
+  if (const char* n = std::getenv("FZGX_FRAMES")) s_last_frame = std::atoi(n);
+  begin_frame();
+}
+
+void VISetNextFrameBuffer(void*) { s_show = true; }
+void VISetBlack(int) {}
+u32 VIGetNextField() { return s_frames & 1; }
+u32 VIGetDTVStatus() { return 0; }
+
+// The game has finished a picture and waits for the retrace.
+void port_show_frame() {
+  if (!s_show) return;
+  s_show = false;
+  ++s_frames;
+  if (s_picture_every) {
+    save_pictures();
+    if (s_frames % s_picture_every == 0) {
+      Picture p{s_frames, 0, 0};
+      if (AuroraReadbackCaptureColor(s_stream, s_frames, &p.w, &p.h)) s_waiting.push_back(p);
+    }
+  }
+  aurora_end_frame();
+  for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; ++e)
+    if (e->type == AURORA_EXIT) std::exit(0);
+  if (s_last_frame && s_frames >= unsigned(s_last_frame)) {
+    std::printf("%u frames\n", s_frames);
+    std::fflush(stdout);
+    std::_Exit(0);
+  }
+  begin_frame();
+}
+
+// ---- the game's two command buffers: commands are already on their way, so these only remember what they are told ----
+static void* s_cpu_fifo;
+static void* s_gp_fifo;
+void port_GXInitFifoBase(void*, void*, u32) {}
+void port_GXInitFifoPtrs(void*, void*, void*) {}
+void port_GXSaveCPUFifo(void*) {}
+void port_GXSetCPUFifo(void* fifo) { s_cpu_fifo = fifo; }
+void port_GXSetGPFifo(void* fifo) { s_gp_fifo = fifo; }
+void* port_GXGetCPUFifo() { return s_cpu_fifo; }
+void* port_GXGetGPFifo() { return s_gp_fifo; }
+void port_GXGetFifoPtrs(void*, void** read, void** write) { *read = *write = nullptr; }
+void port_GXGetGPStatus(u8* over, u8* under, u8* read_idle, u8* command_idle, u8* breakpoint) {
+  *over = *under = *breakpoint = 0;
+  *read_idle = *command_idle = 1;
+}
+void GXPeekARGB(u16, u16, u32* color) { *color = 0; } // milestone 4: needs a readback
+void GXPeekZ(u16, u16, u32* z) { *z = 0xFFFFFF; }
+
+// ---- controllers: Aurora's state is 4 bytes longer ----
+constexpr size_t kPadSize = 12;
+u32 port_PADRead(u8* out) {
+  PADStatus status[4] = {};
+  const u32 result = PADRead(status);
+  for (int i = 0; i < 4; ++i) std::memcpy(out + i * kPadSize, &status[i], kPadSize);
+  return result;
+}
+void port_PADClamp(u8* out) {
+  PADStatus status[4] = {};
+  for (int i = 0; i < 4; ++i) std::memcpy(&status[i], out + i * kPadSize, kPadSize);
+  PADClamp(status);
+  for (int i = 0; i < 4; ++i) std::memcpy(out + i * kPadSize, &status[i], kPadSize);
+}
+}

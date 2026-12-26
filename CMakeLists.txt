@@ -21,7 +21,7 @@ file(CONFIGURE OUTPUT ${FZGX_GENERATED}/sdk_addresses.h CONTENT "${_header}" @ON
 add_library(game_flags INTERFACE)
 target_include_directories(game_flags INTERFACE ${FZGX}/include ${FZGX_GENERATED})
 target_compile_definitions(game_flags INTERFACE BUILD_VERSION=0 VERSION_GFZE01)
-target_compile_options(game_flags INTERFACE -ffreestanding -fno-strict-aliasing -fno-common -fwrapv -w
+target_compile_options(game_flags INTERFACE -ffreestanding -fno-strict-aliasing -fno-common -fwrapv -fno-pie -w
   -include ${CMAKE_SOURCE_DIR}/src/platform/game_prefix.h)
 
 add_library(game_gfx OBJECT
@@ -42,3 +42,50 @@ add_library(carview_game OBJECT src/tools_gfx/carview_game.c)
 target_link_libraries(carview_game PRIVATE game_flags)
 add_executable(carview src/tools_gfx/carview.cpp src/tools_gfx/carview_stubs.c $<TARGET_OBJECTS:carview_game> $<TARGET_OBJECTS:game_gfx>)
 target_link_libraries(carview PRIVATE gx_bridge aurora::core aurora::gx aurora::vi aurora::os aurora::pad)
+
+# ---- the game ----
+file(GLOB_RECURSE GAME_DOL RELATIVE ${FZGX} CONFIGURE_DEPENDS ${FZGX}/src/dol/*.c)
+# Replaced by Aurora, src/platform or the C library.
+list(FILTER GAME_DOL EXCLUDE REGEX "^src/dol/(os|gx|dvd|card|pad|si|exi|vi|ai|ar|dsp|perf|db|base|trk|odemuexi2|amcstubs|odenotstub|runtime|ax)/")
+list(FILTER GAME_DOL EXCLUDE REGEX "^src/dol/(__mem|__start|__va_arg|fstload|locale|misc_io|nubinit|printf|qsort|av/mmu)\\.c$")
+list(APPEND GAME_DOL src/dol/os/heap.c src/dol/ar/arq.c src/dol/runtime/rand.c
+  src/dol/runtime/ctype.c src/dol/runtime/float.c)
+file(GLOB GAME_MAIN RELATIVE ${FZGX} CONFIGURE_DEPENDS ${FZGX}/src/rel/main_rel/*.c)
+list(REMOVE_ITEM GAME_MAIN src/rel/main_rel/relocation.c)
+list(TRANSFORM GAME_DOL PREPEND ${FZGX}/)
+list(TRANSFORM GAME_MAIN PREPEND ${FZGX}/)
+
+# The boot picture is read from the disc folder at start-up (game.c), so the build holds no game data.
+file(CONFIGURE OUTPUT ${FZGX_GENERATED}/assets/boot_picture_image.inc CONTENT "0\n")
+add_library(game_core OBJECT ${GAME_DOL})
+add_library(game_main OBJECT ${GAME_MAIN})
+target_compile_definitions(game_main PRIVATE _prolog=main_rel_prolog _epilog=main_rel_epilog)
+add_library(platform_game OBJECT src/platform/os.c src/platform/disc.c src/platform/modules.c src/platform/game.c src/platform/stubs.c src/platform/gx_game.c)
+foreach(_lib game_core game_main platform_game)
+  target_link_libraries(${_lib} PRIVATE game_flags)
+endforeach()
+target_compile_options(game_core PRIVATE -ffunction-sections)
+set_source_files_properties(${FZGX}/src/dol/av/game_main.c PROPERTIES COMPILE_DEFINITIONS main=game_console_main)
+target_compile_options(game_main PRIVATE -ffunction-sections)
+# functions that src/platform has its own versions of
+set_source_files_properties(${FZGX}/src/rel/main_rel/_prolog.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/prolog_prefix.h")
+
+# One object per module, its data in sections of its own, so that modules.c can make it fresh.
+set(MODULE_OBJECTS)
+foreach(_m car_colchg customize interview movie movie_module option pilotpoint profile replay sel story title winning)
+  file(GLOB _src CONFIGURE_DEPENDS ${FZGX}/src/rel/${_m}/*.c)
+  add_library(module_${_m} OBJECT ${_src})
+  target_link_libraries(module_${_m} PRIVATE game_flags)
+  target_compile_definitions(module_${_m} PRIVATE _prolog=${_m}_prolog _epilog=${_m}_epilog
+    mot_light_calc=${_m}_mot_light_calc mot_light_disp=${_m}_mot_light_disp)
+  add_custom_command(OUTPUT ${_m}.module.o
+    COMMAND ${CMAKE_LINKER} -r -o ${_m}.linked.o $<TARGET_OBJECTS:module_${_m}>
+    COMMAND ${CMAKE_OBJCOPY} --rename-section .data=${_m}_data --rename-section .bss=${_m}_bss
+      --rename-section .data.rel=${_m}_data --rename-section .data.rel.local=${_m}_data ${_m}.linked.o ${_m}.module.o
+    DEPENDS module_${_m} $<TARGET_OBJECTS:module_${_m}> COMMAND_EXPAND_LISTS VERBATIM)
+  list(APPEND MODULE_OBJECTS ${CMAKE_CURRENT_BINARY_DIR}/${_m}.module.o)
+endforeach()
+
+add_executable(fzgx src/platform/main.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> ${MODULE_OBJECTS})
+target_link_libraries(fzgx PRIVATE gx_bridge aurora::core aurora::gx aurora::vi aurora::pad)
+target_link_options(fzgx PRIVATE -no-pie -Wl,--gc-sections)

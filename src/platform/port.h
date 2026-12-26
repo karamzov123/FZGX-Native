@@ -1,0 +1,15 @@
+/* What the parts of the platform layer give each other. For files that use the game's headers. */
+#ifndef PORT_H
+#define PORT_H
+#include "types.h"
+#include "dolphin/ar.h"
+#include "dolphin/dvd.h"
+#include "dolphin/os.h"
+#include "dolphin/vi.h"
+
+void port_poll(void);                       /* runs the callbacks of finished work */
+void port_finish(void (*call)(void *, s32), void *argument, s32 result);
+void port_next_retrace(void);
+void port_show_frame(void);                 /* gx_bridge.cpp */
+void *port_map(uintptr_t address, __SIZE_TYPE__ size);
+#endif

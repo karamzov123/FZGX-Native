@@ -1,7 +1,6 @@
-/* Included before every game file. The game reserves 32 bytes for a texture object and Aurora's has 64, so these calls go to
-   gx_bridge.cpp, which keeps a packed one. */
-#ifndef FZGX_GAME_PREFIX_H
-#define FZGX_GAME_PREFIX_H
+/* Forced into every file of the game, before anything else: names whose meaning or types differ between the game and the
+ * libraries here. The port's own versions carry the prefix port_. */
+/* 32-byte texture objects stay the game's; gx_bridge.cpp turns them into Aurora's */
 #define GXInitTexObj port_GXInitTexObj
 #define GXInitTexObjLOD port_GXInitTexObjLOD
 #define GXInitTexObjData port_GXInitTexObjData
@@ -11,4 +10,19 @@
 #define GXGetTexObjFmt port_GXGetTexObjFmt
 #define GXGetTexObjData port_GXGetTexObjData
 #define GXGetTexObjMipMap port_GXGetTexObjMipMap
-#endif
+/* the game's two command buffers: commands go straight to Aurora here (video.c) */
+#define GXInitFifoBase port_GXInitFifoBase
+#define GXInitFifoPtrs port_GXInitFifoPtrs
+#define GXSetCPUFifo port_GXSetCPUFifo
+#define GXSetGPFifo port_GXSetGPFifo
+#define GXSaveCPUFifo port_GXSaveCPUFifo
+#define GXGetFifoPtrs port_GXGetFifoPtrs
+#define GXGetCPUFifo port_GXGetCPUFifo
+#define GXGetGPFifo port_GXGetGPFifo
+#define GXGetGPStatus port_GXGetGPStatus
+/* 12-byte controller states */
+#define PADRead port_PADRead
+#define PADClamp port_PADClamp
+/* the console's generator: races depend on its sequence */
+#define rand game_rand
+#define srand game_srand
