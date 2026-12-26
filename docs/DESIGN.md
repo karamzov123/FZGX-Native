@@ -17,7 +17,7 @@ starting from a disc image. The game's logic stays at 60 steps a second: `smooth
 
 **To do.**
 
-- Story chapters 1 to 7 and 9 won by a player (all nine start, run, fail and retry; the computer has won 8), a race on real Windows (there it is only started).
+- A race on real Windows (there it is only started; races were run under Wine). Every Story chapter was run to its ending on the American version, and chapters 2 and 9 with the start of the credits on the other two; except for chapter 8, by setting the script's "won" flag, so no player has won them yet.
 - Custom tracks, then online play.
 
 **Speed (measured 2026-12-26, 30 cars, one frame of the 16.7 ms there are).** 1.6 ms of the game's thread before, of which about two thirds
