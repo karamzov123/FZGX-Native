@@ -129,6 +129,53 @@ static void convert(u8 *file, u32 size, BOOL console, const u64 *serial) {
     memcpy(file, &now, 2);
 }
 
+/* ---- what a file may hold ---- */
+/* The game takes a file's kind and size from its name, and trusts what is in it. People share these files, so a file has
+ * to be what its name says before the game sees it. */
+static BOOL hex_size(const char *digits, int count, u32 *size) {
+    int i;
+    for (*size = i = 0; i < count; i++) {
+        char c = digits[i];
+        if (c >= '0' && c <= '9') *size = *size << 4 | (c - '0');
+        else if (c >= 'A' && c <= 'F') *size = *size << 4 | (c - 'A' + 10);
+        else return FALSE;
+    }
+    return TRUE;
+}
+
+/* As replay_unpack_header reads it: it keeps four players' records and does not look where the file ends. */
+static BOOL replay_is_sound(const u8 *data, u32 size) {
+    u64 at = 8, end = size * 8ull;
+    u32 version, racers, humans = 0;
+#define BITS(count) ({ u32 v = 0; int n; for (n = 0; n < (count); n++, at++) v = v << 1 | (at < end && data[at >> 3] >> (at & 7) & 1); v; })
+    version = BITS(7);
+    at += 6 + 32 + 32;
+    racers = BITS(5);
+    at += 3 + 2 + 8;
+    if (racers < 1 || racers > 30) return FALSE;
+    while (racers--) {
+        u32 human = BITS(1);
+        at += 6 + (version >= 3 ? 5 : 0) + (version >= 2 ? 7 : 0);
+        if (!human) continue;
+        if (++humans > 4) return FALSE;
+        at += 2 + (version < 2 ? 7 : 0);
+        if (BITS(1)) at += 0x81C0 * 8;                  /* a MachineRecord */
+    }
+#undef BITS
+    return at <= end;
+}
+
+static BOOL is_sound(const char *name, const u8 *file, u32 size) {
+    u32 room = size - HEADER, inside;
+    if (name[31]) return FALSE;
+    if (strncmp(name, "f_zero.", 7) == 0) return file[2] == 1 && room >= 0x59E0;
+    if (strncmp(name, "fzg", 3) == 0) return file[2] == 2 && room >= 0x3EA8 && (file[HEADER + 0x18] | file[HEADER + 0x19] << 8) <= 1000;
+    if (strncmp(name, "fzc", 3) == 0) return file[2] == 3 && room >= 0x20700;
+    if (strncmp(name, "fze", 3) == 0) return file[2] == 4 && hex_size(name + 3, 5, &inside) && inside == 0x2000 && inside <= room;
+    if (strncmp(name, "fzr", 3) == 0) return file[2] == 5 && hex_size(name + 3, 8, &inside) && inside <= room && replay_is_sound(file + HEADER, inside);
+    return TRUE;                                        /* the game opens no others */
+}
+
 /* ---- the folder ---- */
 static u32 size_of(const File *f) { return f->entry.length * BLOCK; }
 static u64 serial_of(s32 chan) { return 0x465A47582D504330ull + chan; }
@@ -171,6 +218,8 @@ static void name_path(struct Card *card, File *f) {
         n += snprintf(f->path + n, sizeof f->path - n, strchr(plain, c) ? "%c" : "__%02x__", c);
     }
     snprintf(f->path + n, sizeof f->path - n, ".gci");
+    for (i = 1; access(f->path, F_OK) == 0; i++)        /* a file that was not taken in stays as it is */
+        snprintf(f->path + n, sizeof f->path - n, "-%d.gci", i);
 }
 
 /* The old file stays until the new one is complete. */
@@ -196,6 +245,15 @@ static s32 store(File *f) {
     return CARD_RESULT_IOERROR;
 }
 
+static File *find(s32 chan, const char *name) {
+    int i;
+    for (i = 0; i < FILES; i++) {
+        File *f = &cards[chan].files[i];
+        if (f->data && strncmp((char *)f->entry.fileName, name, 32) == 0) return f;
+    }
+    return NULL;
+}
+
 static void load(struct Card *card, const char *name, const u64 *serial) {
     File *f = card->files;
     CARDDir entry;
@@ -216,6 +274,11 @@ static void load(struct Card *card, const char *name, const u64 *serial) {
             strcpy(f->path, path);
             if (fread(f->data, size_of(f), 1, in) == 1) {
                 convert(f->data, size_of(f), TRUE, serial);
+                if (!is_sound((char *)entry.fileName, f->data, size_of(f)) || find(card - cards, (char *)entry.fileName) != f) {
+                    fprintf(stderr, "%s: left out, its contents do not fit its name\n", path);
+                    free(f->data);
+                    f->data = NULL;
+                }
             } else {
                 free(f->data);
                 f->data = NULL;
@@ -229,15 +292,6 @@ static void load(struct Card *card, const char *name, const u64 *serial) {
 static s32 end(s32 chan, s32 result) {
     if (chan >= 0 && chan <= 1) cards[chan].result = result;
     return result;
-}
-
-static File *find(s32 chan, const char *name) {
-    int i;
-    for (i = 0; i < FILES; i++) {
-        File *f = &cards[chan].files[i];
-        if (f->data && strncmp((char *)f->entry.fileName, name, 32) == 0) return f;
-    }
-    return NULL;
 }
 
 static File *numbered(s32 chan, s32 number) {
