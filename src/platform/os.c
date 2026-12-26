@@ -250,9 +250,10 @@ u32 VIGetRetraceCount(void) {
     if (fixed_clock ? ++asked % 1000 == 0 : host_ticks() >= start_ticks + (retraces + 1) * TICKS_PER_RETRACE) port_next_retrace();
     return retraces;
 }
+void port_test_frame(void);      /* game.c */
 void VIWaitForRetrace(void) {
     if (in_callback) return;
-    if (current == threads) port_show_frame();
+    if (current == threads) { port_test_frame(); port_show_frame(); }
     current->state = RETRACE;
     wait_for_turn();
 }

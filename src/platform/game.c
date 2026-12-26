@@ -5,6 +5,8 @@
 #include "dolphin/os_address.h"
 #include "game/language.h"
 #include "game/machine_parameters.h"
+#include "game/main_rel/car_types.h"
+#include "game/main_rel/car_flags.h"
 
 void OSInit(void);
 void game_main_init(void);
@@ -37,4 +39,16 @@ extern u32 load_aram_start, load_aram_end;
 void load_set_aram_range(u32 start, u32 end) {
     load_aram_start = 0x1000000;
     load_aram_end = 0x3FFFFFF;
+}
+
+/* For tests, once a frame: with FZGX_AUTODRIVE the computer drives player 1's car as soon as its engine runs. */
+void car_set_cpu_control(CarBody *car);
+CarBody *car_get_first_body(void);
+char *getenv(const char *name);
+void port_test_frame(void) {
+    static int on = -1;
+    CarBody *car = car_get_first_body();
+    if (on < 0) on = getenv("FZGX_AUTODRIVE") != 0;
+    if (on && car && (car->flags & (BODY_RUNNING | BODY_CPU | BODY_CPU_CONTROL | BODY_FINISHED | BODY_ENERGY_OUT)) == BODY_RUNNING && car->port == 0)
+        car_set_cpu_control(car);
 }
