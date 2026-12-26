@@ -460,6 +460,9 @@ void touch_bound_texture(const GXTexObj_& obj) {
 }
 
 void sweep_object_caches() {
+  if (s_frameCount % 16 != 0) {
+    return; // Entries stay for many frames: no need to walk all of them on each
+  }
   const auto expired = [](uint64_t lastUsedFrame) {
     return s_frameCount > lastUsedFrame && s_frameCount - lastUsedFrame > texture::ObjectCacheIdleFrames;
   };

@@ -812,7 +812,10 @@ INSERT INTO aurora_schema VALUES ({});)",
       "config_version = excluded.config_version, "
       "config_size = excluded.config_size, "
       "config = excluded.config, "
-      "first_frame_used = MIN(pipeline_cache.first_frame_used, excluded.first_frame_used)",
+      "first_frame_used = MIN(pipeline_cache.first_frame_used, excluded.first_frame_used) "
+      // The bundled rows come at every start: leave those alone that are here already
+      "WHERE excluded.first_frame_used < pipeline_cache.first_frame_used "
+      "OR excluded.config_version <> pipeline_cache.config_version",
       -1, SQLITE_PREPARE_PERSISTENT, &g_pipelineCacheUpsertStmt, nullptr);
   if (ret != SQLITE_OK) {
     Log.error("Failed to prepare pipeline cache upsert statement: {}", sqlite3_errmsg(g_pipelineCacheDb));
