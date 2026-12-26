@@ -52,6 +52,7 @@ add_library(game_gfx OBJECT
 target_link_libraries(game_gfx PRIVATE game_flags)
 set_source_files_properties(${FZGX}/src/dol/av/gxutil.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/gxutil_prefix.h")
 # gx_bridge.cpp has its own versions of these two; calls inside avdisp.c have to reach them.
+set_source_files_properties(${FZGX}/src/dol/av/avframe.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/avframe_prefix.h")
 set_source_files_properties(${FZGX}/src/dol/av/avdisp.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/avdisp_prefix.h")
 
 add_library(gx_bridge STATIC src/platform/gx_bridge.cpp)

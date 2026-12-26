@@ -4,6 +4,7 @@
 //   FZGX_HEADLESS=1        no window
 //   FZGX_FIXED_CLOCK=1     time follows the frames, as fast as they come: two runs are the same
 //   FZGX_SET="shape=2 scale=3"    settings for this run (settings.cpp has the names); they are not saved
+//   FZGX_INLINE=1          draw commands are read on the game's thread, not one of their own
 //   FZGX_D3D12=1           Direct3D 12 on Windows, not Vulkan
 //   FZGX_FRAMES=N, FZGX_PICTURES=N, FZGX_TRACE_DISC=1    for tests
 #include <aurora/aurora.h>
@@ -50,7 +51,7 @@ int main(int argc, char** argv) {
   config.appName = "fzgx";
   config.desiredBackend = std::getenv("FZGX_D3D12") ? BACKEND_D3D12 : BACKEND_VULKAN;     // the others are tried when it does not start
   config.logCallback = log_line;
-  config.gxProcessingMode = GX_PROCESSING_INLINE;
+  config.gxProcessingMode = std::getenv("FZGX_INLINE") ? GX_PROCESSING_INLINE : GX_PROCESSING_THREAD;
   config.windowWidth = 1280;
   config.windowHeight = 720;
   settings::load(config);

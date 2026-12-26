@@ -15,7 +15,7 @@ Runs on 64-bit Linux and Windows, with sound, rumble and saves, in any picture s
 | Windows | Tried under Wine only so far: races, saves, the first start |
 | Not tried yet | Saves and replays from a console |
 
-`extern/aurora` is Aurora with seven fixes and three additions of ours (picture shape, screen filters, drawing a frame again); they are on this repository's `aurora` branch.
+`extern/aurora` is Aurora with eight fixes and three additions of ours (picture shape, screen filters, drawing a frame again); they are on this repository's `aurora` branch.
 
 ## Download
 

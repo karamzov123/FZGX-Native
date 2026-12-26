@@ -241,6 +241,13 @@ void port_show_frame() {
   smooth::begin_frame();
 }
 
+// The game asks the time in a loop until the graphics card is done. Commands are read on another thread: wait for that one instead.
+s32 game_wait_draw_done();
+s32 av_frame_wait_draw_done() {
+  fifo::drain();
+  return game_wait_draw_done();
+}
+
 // ---- the game's two command buffers: commands are already on their way, so these only remember what they are told ----
 static void* s_cpu_fifo;
 static void* s_gp_fifo;
