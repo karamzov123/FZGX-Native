@@ -1,0 +1,6 @@
+build/
+.venv/
+disc/
+*.iso
+*.rvz
+__pycache__/

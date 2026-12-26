@@ -1,0 +1,6 @@
+[submodule "extern/aurora"]
+	path = extern/aurora
+	url = https://github.com/encounter/aurora.git
+[submodule "extern/fzgx"]
+	path = extern/fzgx
+	url = https://github.com/karamzov123/fzero-gx-decomp.git
