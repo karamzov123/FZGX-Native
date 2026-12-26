@@ -217,15 +217,15 @@ void port_show_frame() {
   if (s_picture_every) save_pictures();
   if (picture) take_picture(s_frames);
   aurora_enable_present(more >= 0);
-  if (more >= 0) settings::draw();
+  settings::draw();
   smooth::wait(0);
   aurora_end_frame();
   handle_events();
   for (int i = 1; i <= more; ++i) {
     begin_frame();
+    settings::draw();
     if (smooth::draw_again(i)) {
       if (picture) take_picture(s_frames + i * 100000);        // named by which picture of the frame it is
-      settings::draw();
       smooth::wait(i);
     } else {
       aurora_enable_present(false);             // too late for it

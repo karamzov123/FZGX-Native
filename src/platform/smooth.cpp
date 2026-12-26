@@ -163,7 +163,13 @@ void write(const float* m, u32 id, u64 caller) {
 void begin_frame() {
   static const bool fixed_clock = std::getenv("FZGX_FIXED_CLOCK");
   s_fixed_clock = fixed_clock;
-  const int rate = settings::frame_rate();
+  // When the graphics card cannot keep up, the game must not wait for it: no pictures in between for a while, longer each time.
+  int rate = settings::frame_rate();
+  static int asked, rest, pause = 60, good;
+  if (rate != asked) asked = rate, rest = 0, pause = 60;
+  if (!fixed_clock && s_on && now_ns() > double(port_retrace_ns()) + 2.2 * kPeriod) rest = pause, pause = std::min(pause * 2, 1800), good = 0;
+  else if (s_on && ++good > 1800) pause = 60;
+  if (rest > 0 && rate > 60) --rest, rate = 60;
   s_parts.clear();
   if (rate == 60) {
     s_parts.push_back(1);

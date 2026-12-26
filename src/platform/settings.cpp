@@ -35,7 +35,7 @@ Setting s_all[COUNT] = {
     {"scale", "Resolution", 0, false, {{"Window", 0}, {"1x (480p)", 1}, {"2x (960p)", 2}, {"3x (1440p)", 3}, {"4x (1920p)", 4}, {"6x (2880p)", 6}}},
     {"fps", "Frame rate", 1, false, {{"30", 30}, {"60", 60}, {"90", 90}, {"120", 120}, {"144", 144}, {"165", 165}, {"240", 240}, {"As the display", 0}}},
     {"vsync", "Vertical sync", 1, false, {{"Off", 0}, {"On", 1}}},
-    {"smooth_edges", "Antialiasing", 0, false, {{"Off", 1}, {"On (4 times the pixels)", 2}}},
+    {"smooth_edges", "Antialiasing", 0, false, {{"Off", 1}, {"On", 2}}},
     {"anisotropy", "Sharp textures at a distance", 4, true, {{"Off", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}}},
     {"filter", "Screen filter", 0, false, {{"None", SAMPLER_BILINEAR}, {"Area scaling", SAMPLER_AREA}, {"Scanlines", SAMPLER_SCANLINES}, {"CRT", SAMPLER_CRT}}},
     {"volume", "Volume", 10, false, {{"0%", 0}, {"10%", 10}, {"20%", 20}, {"30%", 30}, {"40%", 40}, {"50%", 50}, {"60%", 60}, {"70%", 70}, {"80%", 80}, {"90%", 90}, {"100%", 100}}},
@@ -43,7 +43,8 @@ Setting s_all[COUNT] = {
 };
 std::string s_file;             // empty: do not save
 bool s_open, s_wait_release, s_started;
-u16 s_held, s_menu_held;
+int s_row;                      // the chosen one
+u16 s_held;
 Uint64 s_hint_until;
 
 int value(int which) { return s_all[which].choices[s_all[which].value].value; }
@@ -79,16 +80,16 @@ float window_aspect() {
 }
 
 // Aurora's own antialiasing cannot be used: with it, the game could not ask whether something is in front of the sun. The picture is
-// drawn twice as large instead, and made smaller for the window.
+// drawn at least twice as large as the window instead, and made smaller for it.
 void follow_size() {
   float scale = float(value(SCALE));
   if (value(EDGES) > 1) {
-    if (scale == 0) {
+    {
       const AuroraWindowSize size = aurora_get_window_size();
       const float across = value(SHAPE) == SHAPE_4_3 ? 4.f / 3.f : value(SHAPE) == SHAPE_16_9 ? 16.f / 9.f : window_aspect();
-      scale = std::clamp(std::min(float(size.native_fb_height), size.native_fb_width / across) / 448.f, 1.f, 6.f);
+      const float window = std::min(float(size.native_fb_height), size.native_fb_width / across) / 448.f;
+      scale = std::max(scale, std::clamp(window, 1.f, 6.f) * float(value(EDGES)));
     }
-    scale *= float(value(EDGES));
   }
   VISetFrameBufferScale(scale);
 }
@@ -97,15 +98,18 @@ void init_font(const AuroraWindowSize*) {
   ImFontConfig font;
   font.SizePixels = 26;         // drawn smaller or larger with the window
   ImGui::GetIO().Fonts->AddFontDefault(&font);
-  ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 }
 
 void open(bool on) {
   s_open = on;
   s_wait_release = true;
+  if (on) s_row = 0;
   s_hint_until = 0;
   if (!on) save();
 }
+
+int s_display_rate;             // 0: not known
+bool too_many() { return s_display_rate > 0 && value(RATE) > std::max(s_display_rate, 60); }
 
 void step(int which, int by) {
   Setting& s = s_all[which];
@@ -151,7 +155,7 @@ void apply() {
 
 int frame_rate() {
   int rate = value(RATE);
-  static int display;
+  int& display = s_display_rate;
   static Uint64 asked;
   if (aurora_get_window() && (!asked || SDL_GetTicks() - asked > 1000)) {
     const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(aurora_get_window()));
@@ -196,7 +200,20 @@ void pads(PADStatus* four) {
     if (y < 0) held |= PAD_BUTTON_DOWN;
     if (x < 0) held |= PAD_BUTTON_LEFT;
     if (x > 0) held |= PAD_BUTTON_RIGHT;
-    s_menu_held = held;
+    // the keyboard comes this way too: it is controller 1
+    static u16 last;
+    static Uint64 again;
+    const u16 moves = PAD_BUTTON_UP | PAD_BUTTON_DOWN | PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT;
+    u16 now = held & ~last;
+    if (now) again = SDL_GetTicks() + 400;
+    else if ((held & moves) && SDL_GetTicks() >= again) now = held & moves, again = SDL_GetTicks() + 120;
+    last = held;
+    if (!s_wait_release) {
+      if (now & PAD_BUTTON_UP) s_row = (s_row + COUNT - 1) % COUNT;
+      else if (now & PAD_BUTTON_DOWN) s_row = (s_row + 1) % COUNT;
+      else if (now & PAD_BUTTON_LEFT) step(s_row, -1);
+      else if (now & (PAD_BUTTON_RIGHT | PAD_BUTTON_A)) step(s_row, 1);
+    }
   }
   if (s_open || s_wait_release) {
     if (!s_open && !held && !x && !y) s_wait_release = false;
@@ -212,14 +229,6 @@ void pads(PADStatus* four) {
 void draw() {
   if (!ImGui::GetCurrentContext() || !ImGui::GetFrameCount()) return;
   ImGuiIO& io = ImGui::GetIO();
-  static const struct { u16 button; ImGuiKey key; } keys[] = {{PAD_BUTTON_UP, ImGuiKey_UpArrow}, {PAD_BUTTON_DOWN, ImGuiKey_DownArrow},
-      {PAD_BUTTON_LEFT, ImGuiKey_LeftArrow}, {PAD_BUTTON_RIGHT, ImGuiKey_RightArrow}, {PAD_BUTTON_A, ImGuiKey_Space}};
-  static u16 told;
-  const u16 now = s_open ? s_menu_held : 0;
-  for (const auto& k : keys)
-    if ((now ^ told) & k.button) io.AddKeyEvent(k.key, now & k.button);
-  told = now;
-
   const ImVec2 size = io.DisplaySize;
   const float unit = size.y / 720.f;    // 1 on a window of 720 lines
   io.FontGlobalScale = unit * 0.75f;
@@ -247,25 +256,20 @@ void draw() {
   ImGui::SetNextWindowBgAlpha(0.92f);
   ImGui::SetNextWindowFocus();
   ImGui::Begin("Settings", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings);
-  ImGui::SetNavCursorVisible(true);
   const float right = ImGui::GetContentRegionMax().x;
   for (int i = 0; i < COUNT; ++i) {
     const Setting& s = s_all[i];
-    if (i == 0 && ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-    if (ImGui::Selectable((std::string("##") + s.name).c_str(), false, ImGuiSelectableFlags_AllowOverlap)) step(i, 1);
-    if (ImGui::IsItemFocused()) {
-      if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) step(i, -1);
-      if (ImGui::IsKeyPressed(ImGuiKey_RightArrow)) step(i, 1);
-    }
+    if (ImGui::Selectable((std::string("##") + s.name).c_str(), i == s_row, ImGuiSelectableFlags_AllowOverlap)) step(s_row = i, 1);
     ImGui::SameLine(8 * unit);
     ImGui::TextUnformatted(s.title);
-    const std::string text = std::string("< ") + s.choices[s.value].text + " >";
+    const std::string text = std::string("< ") + s.choices[s.value].text + " >" + (i == RATE && too_many() ? " *" : "");
     ImGui::SameLine(right - ImGui::CalcTextSize(text.c_str()).x);
     ImGui::TextUnformatted(text.c_str());
   }
   ImGui::Separator();
   ImGui::PushTextWrapPos();
   ImGui::TextDisabled("Up, down: choose. Left, right: change. B or Esc: close. Sharp textures count from the next start on.");
+  if (too_many()) ImGui::Text("* Your display shows %d pictures a second: more only cost speed.", s_display_rate);
   ImGui::PopTextWrapPos();
   ImGui::End();
 }

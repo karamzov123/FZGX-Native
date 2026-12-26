@@ -37,8 +37,8 @@ F1, or Z and Start together on a controller, opens the menu. F11 or Alt+Enter: f
 |---|---|
 | Picture shape | Fills the window by default, also on very wide screens. 16:9 is the game's own wide mode; other wide shapes show more or less at the sides |
 | Resolution | The window's, or 1 to 6 times the console's |
-| Frame rate | 30 to 240, or the display's. The game itself always runs at 60 steps a second; above that, pictures in between are drawn. Those come up to 1/60 second later, and sparks, smoke and the 2D parts still move at 60. With vertical sync on, the display's rate is the limit |
-| Antialiasing | Draws four times the pixels |
+| Frame rate | 30 to 240, or the display's. The game itself always runs at 60 steps a second; above that, pictures in between are drawn. Those come up to 1/60 second later, and sparks, smoke and the 2D parts still move at 60. With vertical sync on, the display's rate is the limit. When the graphics card cannot keep up, they are left out so that the game does not slow down |
+| Antialiasing | Draws at least four times the window's pixels |
 | Screen filter | Area scaling, scanlines, CRT |
 | Volume | |
 
@@ -70,3 +70,7 @@ A folder `card_b` next to it is a card in slot B. `FZGX_SAVES` names another pla
 
 `src/platform/main.cpp` lists the environment variables for runs without a window. `-DFZGX_CHECK=ON` reports divisions by zero, NULL accesses
 and indexes out of bounds in the game's code.
+
+## License
+
+The code of this repository is in the public domain (CC0, see `LICENSE`). Aurora has its own license (MIT). The game belongs to Nintendo.
