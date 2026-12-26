@@ -2,6 +2,7 @@
 //
 // The game writes the same command bytes as on the GameCube, through GXPortWrite. Aurora's command processor reads them.
 // What cannot pass as bytes is handled here: 64-bit addresses, texture objects, and the shadow of the general mode register.
+#include <SDL3/SDL_init.h>
 #include <algorithm>
 #include <cstring>
 
@@ -176,6 +177,15 @@ void VISetBlack(int) {}
 u32 VIGetNextField() { return s_frames & 1; }
 u32 VIGetDTVStatus() { return 0; }
 
+// Ends the program at once: exit() would take things down under the threads that still use them, and never return.
+// The controllers are given back first, with their motors off, for an adapter keeps a motor on by itself.
+void port_quit() {
+  for (u32 i = 0; i < 4; ++i) PADControlMotor(i, PAD_MOTOR_STOP_HARD);
+  SDL_QuitSubSystem(SDL_INIT_GAMEPAD | SDL_INIT_JOYSTICK | SDL_INIT_HAPTIC | SDL_INIT_SENSOR);
+  std::fflush(nullptr);
+  std::_Exit(0);
+}
+
 // The game has finished a picture and waits for the retrace.
 void port_show_frame() {
   if (!s_show) return;
@@ -190,11 +200,10 @@ void port_show_frame() {
   }
   aurora_end_frame();
   for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; ++e)
-    if (e->type == AURORA_EXIT) std::exit(0);
+    if (e->type == AURORA_EXIT) port_quit();
   if (s_last_frame && s_frames >= unsigned(s_last_frame)) {
     std::printf("%u frames\n", s_frames);
-    std::fflush(stdout);
-    std::_Exit(0);
+    port_quit();
   }
   begin_frame();
 }

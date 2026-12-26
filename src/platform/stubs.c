@@ -22,7 +22,7 @@ s32 OSGetProgressiveMode(void) { return 0; }
 NOTHING(OSSetProgressiveMode) NOTHING(OSSetSaveRegion) NOTHING(OSSetStringTable)
 u32 OSGetSoundMode(void) { return 1; }
 void OSGetSavedRegion(void **start, void **end) { *start = *end = 0; }
-void OSResetSystem(s32 reset, u32 code, s32 menu) { extern void exit(int); exit(0); }
+void OSResetSystem(s32 reset, u32 code, s32 menu) { extern void port_quit(void); port_quit(); }
 
 /* The console's own font, for the messages about the disc: blank. */
 u16 OSGetFontEncode(void) { return 0; }
