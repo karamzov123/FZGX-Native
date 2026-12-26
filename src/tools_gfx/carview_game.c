@@ -16,6 +16,9 @@ void *memcpy(void *, const void *, __SIZE_TYPE__);
 f32 sinf(f32), cosf(f32), sqrtf(f32);
 
 void gxutil_init(void);
+typedef f32 Mtx34f[3][4];
+Mtx34f **av_disp_alloc_mtx_buffers(u32 count, s32 useArena);
+Mtx34f *av_disp_reset_model_mtxs(AvModel *model, Mtx34f **table);
 void av_frame_set_default_vtx_fmt(void);
 struct AvTextureList *av_load_texture_list_from_memory(struct AvTextureFile *, struct AvTextureList *);
 AvModelArchive *av_load_model_archive_from_memory(void *, AvModelArchive *, struct AvTextureList *);
@@ -54,6 +57,7 @@ int carview_load(void *model, void *textures, void *common) {
     av_disp_init();
     av_load_set_alloc_func(aligned);
     av_load_set_free_func(free);
+    av_disp_alloc_mtx_buffers(256, 0);
     gxutil_init();
     av_frame_set_default_vtx_fmt();
     if (textures) list = av_load_texture_list_from_memory(textures, 0);
@@ -78,7 +82,7 @@ void carview_draw(f32 angle, int only) {
     GXColor white = {255, 255, 255, 255};
     u32 i;
 
-    gxutil_set_perspective(50.0f, 4.0f / 3.0f, 0.1f, 2000.0f);
+    gxutil_set_perspective(50.0f, 4.0f / 3.0f, radius * 0.01f, radius * 10.0f);
     /* rotate about y, tilt, move away */
     m[0][0] = c;       m[0][1] = 0.0f; m[0][2] = s;
     m[1][0] = ts * s;  m[1][1] = tc;   m[1][2] = -ts * c;
@@ -96,5 +100,8 @@ void carview_draw(f32 angle, int only) {
     gx_cache_set_z_mode(1, GX_LEQUAL, 1);
     gxutil_load_pos_nrm_mtx(m, GX_PNMTX0);
     for (i = 0; i < archive->count; i++)
-        if (archive->entries[i].model && (only < 0 || only == (int)i)) av_disp_draw_model(archive->entries[i].model);
+        if (archive->entries[i].model && (only < 0 || only == (int)i)) {
+            av_disp_reset_model_mtxs(archive->entries[i].model, 0);
+            av_disp_draw_model(archive->entries[i].model);
+        }
 }

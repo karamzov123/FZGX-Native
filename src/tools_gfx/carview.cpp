@@ -45,6 +45,7 @@ int main(int argc, char** argv) {
   config.surface.width = 640;
   config.surface.height = 480;
   config.surface.scale = 1;
+  if (const char* cache = std::getenv("CARVIEW_CACHE")) config.cachePath = config.userPath = cache;
   aurora_initialize(1, argv, &config);
 
   const int only = argc > 5 ? std::atoi(argv[5]) : -1;
