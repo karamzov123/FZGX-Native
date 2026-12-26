@@ -4,9 +4,6 @@
 
 #include <SDL3/SDL.h>
 #include <nod.h>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <atomic>
 #include <cstdio>
@@ -17,9 +14,16 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-extern char** environ;
 
 namespace {
+void set_variable(const char* name, const std::string& text) {
+#ifdef _WIN32
+  _putenv_s(name, text.c_str());
+#else
+  setenv(name, text.c_str(), 1);
+#endif
+}
+
 bool is_game(const fs::path& folder) { return fs::is_directory(folder / "init") && fs::is_directory(folder / "port"); }
 
 [[noreturn]] void give_up(const std::string& text) {
@@ -47,9 +51,9 @@ std::string ask() {
 void unpack(const fs::path& image, const fs::path& to) {
   NodDiscOptions options{};
   NodHandle* opened = nullptr;
-  if (nod_disc_open(image.c_str(), &options, &opened) != NOD_RESULT_OK) give_up(image.string() + ": " + nod_error_message());
+  if (nod_disc_open(image.string().c_str(), &options, &opened) != NOD_RESULT_OK) give_up(image.string() + ": " + nod_error_message());
   const std::unique_ptr<NodHandle, decltype(&nod_free)> disc(opened, nod_free);
-  const std::unique_ptr<FILE, decltype(&std::fclose)> file(std::fopen(to.c_str(), "wb"), std::fclose);
+  const std::unique_ptr<FILE, decltype(&std::fclose)> file(std::fopen(to.string().c_str(), "wb"), std::fclose);
   if (!file) give_up("Cannot write " + to.string());
   std::vector<uint8_t> part(1 << 20);
   uint64_t done = 0;
@@ -58,8 +62,19 @@ void unpack(const fs::path& image, const fs::path& to) {
   if (std::fflush(file.get()) || done != nod_disc_size(disc.get())) give_up("Unpacking " + image.string() + " stopped: disk full or damaged image");
 }
 
+fs::path here() {
+  const char* const folder = SDL_GetBasePath();
+  return folder ? folder : ".";
+}
+
+// The download for Windows brings its own Python.
+std::string python() {
+  const fs::path own = here() / "python/python.exe";
+  return fs::exists(own) ? own.string() : "python3";
+}
+
 fs::path tool() {
-  const fs::path beside = fs::read_symlink("/proc/self/exe").parent_path() / "tools/import_disc.py";
+  const fs::path beside = here() / "tools/import_disc.py";
   return fs::exists(beside) ? beside : fs::path(FZGX_SOURCE_DIR) / "tools/import_disc.py";
 }
 } // namespace
@@ -76,9 +91,9 @@ void find_game_files(int argc, char** argv) {
   if (!image.empty() && !is_game(folder)) {
     if (!fs::exists(image)) give_up(image + " does not exist");
     fs::path plain = image;
-    const std::string kind = plain.extension();
+    const std::string kind = plain.extension().string();
     const fs::path unpacked = folder.string() + ".unpacked.iso", fresh = folder.string() + ".new";
-    const bool packed = strcasecmp(kind.c_str(), ".iso") && strcasecmp(kind.c_str(), ".gcm");
+    const bool packed = SDL_strcasecmp(kind.c_str(), ".iso") && SDL_strcasecmp(kind.c_str(), ".gcm");
     fs::create_directories(fs::absolute(folder).parent_path());
     if (packed) {
       std::printf("Unpacking %s\n", image.c_str());
@@ -86,14 +101,19 @@ void find_game_files(int argc, char** argv) {
       plain = unpacked;
     }
     std::printf("Preparing the game's files, once\n");
-    const std::string script = tool(), from = plain, to = fresh;
-    const char* command[] = {"python3", script.c_str(), from.c_str(), to.c_str(), nullptr};
-    pid_t child;
+    const std::string program = python(), script = tool().string(), from = plain.string(), to = fresh.string();
+    const char* command[] = {program.c_str(), script.c_str(), from.c_str(), to.c_str(), nullptr};
     int result = -1;
-    if (posix_spawnp(&child, "python3", nullptr, nullptr, const_cast<char**>(command), environ) == 0) waitpid(child, &result, 0);
+    if (SDL_Process* child = SDL_CreateProcess(command, false)) {
+      SDL_WaitProcess(child, true, &result);
+      SDL_DestroyProcess(child);
+    }
     if (packed) fs::remove(unpacked);
     if (result != 0) give_up("The game's files could not be prepared. It needs the USA disc (GFZE01), 2 GB of space and Python 3; the terminal says more.");
     fs::rename(fresh, folder);
   }
-  setenv("FZGX_DISC", folder.c_str(), 1);
+  set_variable("FZGX_DISC", folder.string());
+#ifdef _WIN32
+  if (!std::getenv("FZGX_SAVES")) set_variable("FZGX_SAVES", home.string());
+#endif
 }

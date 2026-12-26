@@ -1,0 +1,76 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  MINGW: 20261215
+  MINGW_SHA256: 7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be
+  PYTHON_VERSION: 3.13.9
+  PYTHON_SHA256: 91d828c2da3a029b41699e918674a0cb379c02cf20dab9c501306885f837402a
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with: {submodules: true}
+      - name: Libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-14 ninja-build pkg-config libasound2-dev libpulse-dev libjack-dev libsndio-dev libx11-dev libxext-dev \
+            libx11-xcb-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libdrm-dev libgbm-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev libpipewire-0.3-dev libwayland-dev libdecor-0-dev liburing-dev
+      - run: cmake -B out -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_BUILD_RPATH='$ORIGIN' -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON
+      - run: cmake --build out --target fzgx
+      - run: ldd out/fzgx
+      - run: tools/package.sh out fzero-gx-pc-linux && tar -czf fzero-gx-pc-linux.tar.gz fzero-gx-pc-linux
+      - name: It starts and asks for the disc image
+        run: cd "$(mktemp -d)" && (FZGX_HEADLESS=1 "$GITHUB_WORKSPACE/fzero-gx-pc-linux/fzgx" 2>&1 || true) | grep 'No game files'
+      - uses: actions/upload-artifact@v7
+        with: {name: linux, path: fzero-gx-pc-linux.tar.gz}
+  windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with: {submodules: true}
+      - name: Compiler and Python
+        run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build
+          curl -sSfLo mingw.tar.xz https://github.com/mstorsjo/llvm-mingw/releases/download/$MINGW/llvm-mingw-$MINGW-ucrt-ubuntu-22.04-x86_64.tar.xz
+          curl -sSfLo python.zip https://www.python.org/ftp/python/$PYTHON_VERSION/python-$PYTHON_VERSION-embed-amd64.zip
+          printf '%s  %s\n' $MINGW_SHA256 mingw.tar.xz $PYTHON_SHA256 python.zip | sha256sum -c
+          mkdir /tmp/mingw && tar -xf mingw.tar.xz -C /tmp/mingw --strip-components=1 && unzip -q python.zip -d /tmp/python
+          echo MINGW_ROOT=/tmp/mingw >> "$GITHUB_ENV"
+      - run: cmake -B out -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw.cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON -DFETCHCONTENT_BASE_DIR=$PWD/out-deps
+      - run: cmake --build out --target fzgx
+      - run: PYTHON=/tmp/python STRIP=/tmp/mingw/bin/llvm-strip DEPS=out-deps tools/package.sh out fzero-gx-pc-windows && zip -qr fzero-gx-pc-windows.zip fzero-gx-pc-windows
+      - uses: actions/upload-artifact@v7
+        with: {name: windows, path: fzero-gx-pc-windows.zip}
+  windows-start:
+    needs: windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with: {name: windows}
+      - name: It starts and asks for the disc image
+        shell: bash
+        run: |
+          unzip -q fzero-gx-pc-windows.zip
+          (FZGX_HEADLESS=1 fzero-gx-pc-windows/fzgx.exe 2>&1 || true) | tee log
+          grep 'No game files' log
+          fzero-gx-pc-windows/python/python.exe fzero-gx-pc-windows/tools/import_disc.py | grep 'unpack your own disc image' || fzero-gx-pc-windows/python/python.exe fzero-gx-pc-windows/tools/import_disc.py 2>&1 | grep 'unpack your own disc image'
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows-start]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: {merge-multiple: true}
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease --title "$GITHUB_REF_NAME" --notes "Unpack it and start fzgx. You need your own disc image of the USA version (.iso or .rvz); the first start asks for it. The Linux one also needs Python 3." fzero-gx-pc-*
+        env:
+          GH_TOKEN: ${{ github.token }}

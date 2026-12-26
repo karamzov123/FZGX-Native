@@ -4,6 +4,7 @@
 //   FZGX_HEADLESS=1        no window
 //   FZGX_FIXED_CLOCK=1     time follows the frames, as fast as they come: two runs are the same
 //   FZGX_SET="shape=2 scale=3"    settings for this run (settings.cpp has the names); they are not saved
+//   FZGX_D3D12=1           Direct3D 12 on Windows, not Vulkan
 //   FZGX_FRAMES=N, FZGX_PICTURES=N, FZGX_TRACE_DISC=1    for tests
 #include <aurora/aurora.h>
 #include <aurora/pad.hpp>
@@ -39,11 +40,15 @@ static void bind_keyboard() {
 }
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+  std::setvbuf(stdout, nullptr, _IONBF, 0);     // it has no buffer by lines
+#else
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
+#endif
   find_game_files(argc, argv);
   AuroraConfig config{};
   config.appName = "fzgx";
-  config.desiredBackend = BACKEND_AUTO;
+  config.desiredBackend = std::getenv("FZGX_D3D12") ? BACKEND_D3D12 : BACKEND_VULKAN;     // the others are tried when it does not start
   config.logCallback = log_line;
   config.gxProcessingMode = GX_PROCESSING_INLINE;
   config.windowWidth = 1280;

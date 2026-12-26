@@ -4,7 +4,6 @@
  * checksum covers bytes, and is made again each time; a wrong one stays wrong.
  *
  * Everything here is done at once, so nothing is ever busy, and the game passes no callbacks. */
-#include <dirent.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,6 +17,7 @@
 #include "types.h"
 #include "dolphin/card.h"
 #include "dolphin/card/CARDPriv.h"
+#include "host.h"
 #include "port.h"
 
 #define BLOCK 0x2000
@@ -296,10 +296,10 @@ static void make_folders(char *path) {
     for (p = path + 1; *p; p++)
         if (*p == '/') {
             *p = 0;
-            mkdir(path, 0777);
+            host_make_folder(path);
             *p = '/';
         }
-    mkdir(path, 0777);
+    host_make_folder(path);
 }
 
 /* Slot A always has a card; slot B when its folder exists. Tests without a picture have cards only if they name a place. */
@@ -347,10 +347,10 @@ static s32 store(File *f) {
     turn((u8 *)&entry, "40x2w2h2x2h2xw");
     snprintf(temporary, sizeof temporary, "%s.new", f->path);
     out = fopen(temporary, "wb");
-    done = out && fwrite(&entry, sizeof entry, 1, out) == 1 && fwrite(copy, size, 1, out) == 1 && fflush(out) == 0 && fsync(fileno(out)) == 0;
+    done = out && fwrite(&entry, sizeof entry, 1, out) == 1 && fwrite(copy, size, 1, out) == 1 && fflush(out) == 0 && host_flush(fileno(out)) == 0;
     if (out && fclose(out) != 0) done = FALSE;
     free(copy);
-    if (done && rename(temporary, f->path) == 0) return CARD_RESULT_READY;
+    if (done && host_replace(temporary, f->path) == 0) return CARD_RESULT_READY;
     fprintf(stderr, "%s: %s\n", f->path, strerror(errno));
     if (out) unlink(temporary);
     return CARD_RESULT_IOERROR;
@@ -442,13 +442,13 @@ s32 CARDUnmount(s32 chan) {
 
 s32 CARDMount(s32 chan, void *work, CARDCallback detached) {
     u64 serial = serial_of(chan);
-    struct dirent **names;
+    char **names;
     int count, i;
     if (CARDUnmount(chan) < 0) return end(chan, CARD_RESULT_NOCARD);
-    count = scandir(cards[chan].folder, &names, NULL, alphasort);
+    count = host_list(cards[chan].folder, &names);
     if (count < 0) return end(chan, CARD_RESULT_IOERROR);
     for (i = 0; i < count; i++) {
-        load(&cards[chan], names[i]->d_name, &serial);
+        load(&cards[chan], names[i], &serial);
         free(names[i]);
     }
     free(names);

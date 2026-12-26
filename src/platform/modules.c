@@ -9,6 +9,16 @@
 
 #define MODULES(X) X(car_colchg) X(customize) X(interview) X(movie) X(movie_module) X(option) X(pilotpoint) X(profile) X(replay) \
     X(sel) X(story) X(title) X(winning)
+#ifdef _WIN32
+/* cmake/split_module.cmake; the numbers are those of CMakeLists.txt */
+#define ENDS(m, n) \
+    __attribute__((section(".m" #n "$a"), used, aligned(64))) char __start_##m##_data[64] = {1}; \
+    __attribute__((section(".m" #n "$z"), used)) char __stop_##m##_data[1] = {1}; \
+    __asm__(".section .b" #n "$a,\"bw\"\n.balign 64\n.globl __start_" #m "_bss\n__start_" #m "_bss: .zero 64\n" \
+            ".section .b" #n "$z,\"bw\"\n.globl __stop_" #m "_bss\n__stop_" #m "_bss: .zero 1\n.text\n");
+ENDS(car_colchg, 11) ENDS(customize, 12) ENDS(interview, 13) ENDS(movie, 14) ENDS(movie_module, 15) ENDS(option, 16) ENDS(pilotpoint, 17)
+ENDS(profile, 18) ENDS(replay, 19) ENDS(sel, 20) ENDS(story, 21) ENDS(title, 22) ENDS(winning, 23)
+#endif
 #define DECLARE(m) extern char __start_##m##_data[], __stop_##m##_data[], __start_##m##_bss[], __stop_##m##_bss[]; \
     void m##_prolog(void); void m##_epilog(void);
 MODULES(DECLARE)

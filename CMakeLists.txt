@@ -5,6 +5,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(AURORA_ENABLE_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
 set(CMAKE_FIND_PACKAGE_TARGETS_GLOBAL ON)     # nod::nod, for first_start.cpp
+if(MINGW)       # the libraries that Aurora downloads for Windows have Microsoft's names
+  set(CMAKE_SHARED_LIBRARY_PREFIX "")
+  set(CMAKE_IMPORT_LIBRARY_PREFIX "")
+  set(CMAKE_IMPORT_LIBRARY_SUFFIX ".lib")
+endif()
 add_subdirectory(extern/aurora EXCLUDE_FROM_ALL)
 
 set(FZGX ${CMAKE_SOURCE_DIR}/extern/fzgx)
@@ -27,7 +32,8 @@ if(FZGX_CHECK)
   add_compile_options($<$<COMPILE_LANGUAGE:C>:-fsanitize=integer-divide-by-zero,null,bounds>)
   add_link_options(-fsanitize=undefined)
 endif()
-target_compile_options(game_flags INTERFACE -ffreestanding -fno-strict-aliasing -fno-common -fwrapv -fno-aggressive-loop-optimizations -fno-pie -w
+target_compile_options(game_flags INTERFACE -ffreestanding -fno-strict-aliasing -fno-math-errno -fno-common -fwrapv $<$<C_COMPILER_ID:GNU>:-fno-aggressive-loop-optimizations> -fno-pie -w
+  $<$<BOOL:${MINGW}>:-mno-ms-bitfields>
   -include ${CMAKE_SOURCE_DIR}/src/platform/game_prefix.h)
 
 add_library(game_gfx OBJECT
@@ -69,6 +75,7 @@ add_library(game_core OBJECT ${GAME_DOL})
 add_library(game_main OBJECT ${GAME_MAIN})
 target_compile_definitions(game_main PRIVATE _prolog=main_rel_prolog _epilog=main_rel_epilog)
 add_library(platform_game OBJECT src/platform/os.c src/platform/disc.c src/platform/modules.c src/platform/game.c src/platform/stubs.c src/platform/sound.c src/platform/card.c src/platform/gx_game.c)
+add_library(host OBJECT $<IF:$<BOOL:${WIN32}>,src/platform/host_windows.c,src/platform/host_linux.c>)
 foreach(_lib game_core game_main platform_game)
   target_link_libraries(${_lib} PRIVATE game_flags)
 endforeach()
@@ -99,12 +106,25 @@ set_source_files_properties(${FZGX}/src/rel/story/story_mode.c PROPERTIES COMPIL
 
 # One object per module, its data in sections of its own, so that modules.c can make it fresh.
 set(MODULE_OBJECTS)
+set(MODULE_ARCHIVES)
+set(_number 10)
+if(WIN32)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+endif()
 foreach(_m car_colchg customize interview movie movie_module option pilotpoint profile replay sel story title winning)
   file(GLOB _src CONFIGURE_DEPENDS ${FZGX}/src/rel/${_m}/*.c)
   add_library(module_${_m} OBJECT ${_src})
   target_link_libraries(module_${_m} PRIVATE game_flags)
   target_compile_definitions(module_${_m} PRIVATE _prolog=${_m}_prolog _epilog=${_m}_epilog
     mot_light_calc=${_m}_mot_light_calc mot_light_disp=${_m}_mot_light_disp)
+  if(WIN32)
+    math(EXPR _number "${_number} + 1")
+    add_custom_command(OUTPUT ${_m}.module.a
+      COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/cmake/split_module.py ${_number} ${_m}.module.a ${CMAKE_AR} $<TARGET_OBJECTS:module_${_m}>
+      DEPENDS module_${_m} $<TARGET_OBJECTS:module_${_m}> cmake/split_module.py COMMAND_EXPAND_LISTS VERBATIM)
+    list(APPEND MODULE_ARCHIVES ${CMAKE_CURRENT_BINARY_DIR}/${_m}.module.a)
+    continue()
+  endif()
   add_custom_command(OUTPUT ${_m}.module.o
     COMMAND ${CMAKE_LINKER} -r -o ${_m}.linked.o $<TARGET_OBJECTS:module_${_m}>
     COMMAND ${CMAKE_OBJCOPY} --rename-section .data=${_m}_data --rename-section .bss=${_m}_bss
@@ -114,7 +134,18 @@ foreach(_m car_colchg customize interview movie movie_module option pilotpoint p
 endforeach()
 
 set_source_files_properties(src/platform/smooth.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/extern/aurora/lib)
-add_executable(fzgx src/platform/main.cpp src/platform/first_start.cpp src/platform/settings.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> ${MODULE_OBJECTS})
+add_executable(fzgx src/platform/main.cpp src/platform/first_start.cpp src/platform/settings.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> $<TARGET_OBJECTS:host> ${MODULE_OBJECTS})
 target_compile_definitions(fzgx PRIVATE FZGX_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_link_libraries(fzgx PRIVATE nod::nod gx_bridge aurora::core aurora::gx aurora::vi aurora::pad)
-target_link_options(fzgx PRIVATE -no-pie -Wl,--gc-sections)
+if(WIN32)
+  # Below 4 GB like on Linux: the game keeps some pointers in 32 bits.
+  target_link_options(fzgx PRIVATE -static -Wl,--image-base=0x10000000,--disable-dynamicbase,--disable-high-entropy-va,--stack=0x800000)
+  add_custom_target(module_archives DEPENDS ${MODULE_ARCHIVES})
+  add_dependencies(fzgx module_archives)
+  target_link_libraries(fzgx PRIVATE -Wl,--whole-archive ${MODULE_ARCHIVES} -Wl,--no-whole-archive)
+  target_sources(fzgx PRIVATE src/platform/fzgx.rc)
+  include(extern/aurora/cmake/AuroraCopyRuntimeDLLs.cmake)
+  aurora_copy_runtime_dlls(fzgx)
+else()
+  target_link_options(fzgx PRIVATE -no-pie -Wl,--gc-sections)
+endif()

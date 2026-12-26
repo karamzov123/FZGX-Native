@@ -5,14 +5,21 @@ controllers. No game data is in this repository: you need your own copy of the U
 
 ## Status
 
-Runs on 64-bit Linux, with sound, rumble and saves, in any picture shape and at up to 240 pictures a second. `docs/DESIGN.md` has the goals and milestones.
+Runs on 64-bit Linux and Windows, with sound, rumble and saves, in any picture shape and at up to 240 pictures a second. `docs/DESIGN.md` has the goals and milestones.
 
 | | |
 |---|---|
-| Tried and working | Grand Prix (a full cup), all 26 Grand Prix and AX courses, two-player VS Battle, Practice, Time Attack, Story chapter 1 with its videos, building a machine in the Garage |
-| Not tried yet | Story chapters 2 to 9, saves and replays from a console, three and four players, Windows |
+| Tried and working | Grand Prix (a full cup), all 26 Grand Prix and AX courses, VS Battle with two to four players, Practice, Time Attack, Story chapter 1 with its videos, building a machine in the Garage |
+| Started and raced, not played to the end | Story chapters 2 to 9 |
+| Windows | Tried under Wine only so far: races, saves, the first start |
+| Not tried yet | Saves and replays from a console |
 
 `extern/aurora` is Aurora with four fixes and three additions of ours (picture shape, screen filters, drawing a frame again); they are on this repository's `aurora` branch.
+
+## Download
+
+The [releases](https://github.com/karamzov123/fzero-gx-pc/releases) have a package for Windows and one for Linux. Unpack it and start `fzgx`: the first
+start asks for your disc image (`.iso` or `.rvz`) and prepares the game's files. The Linux package needs Python 3 for that.
 
 ## Build and run
 
@@ -28,6 +35,8 @@ build/dev/fzgx path/to/disc.iso     # or .rvz; later just build/dev/fzgx
 
 The first start prepares the game's files in `~/.local/share/fzgx/disc` (1.6 GB); the disc image is not needed after that. Without a disc
 image it asks for one. `FZGX_DISC` names another folder for the files.
+
+For Windows, the program is built on Linux with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw): `cmake/mingw.cmake` has the command.
 
 ## Settings
 

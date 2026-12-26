@@ -40,6 +40,10 @@ extern float port_sprite_wide_scale(void);
 #define vsnprintf game_vsnprintf
 #define printf game_printf
 #define vprintf game_vprintf
+/* the game brings these along; the system's stay for the libraries */
+#define toupper game_toupper
+#define tolower game_tolower
+#define setlocale game_setlocale
 #endif
 /* The table of machines, at a fixed address on the console (game.c). */
 extern struct CarData port_car_data;

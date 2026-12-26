@@ -11,13 +11,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <ctime>
 #include <unordered_map>
 #include <vector>
 
 #include <aurora/gfx.h>
 
 #include "gx/fifo.hpp"
+#include "host.h"
 #include "settings.hpp"
 
 namespace fifo = aurora::gx::fifo;
@@ -55,9 +55,7 @@ Matrix s_view;
 long s_seen, s_matched;
 
 double now_ns() {
-  timespec t;
-  clock_gettime(CLOCK_MONOTONIC, &t);
-  return t.tv_sec * 1e9 + t.tv_nsec;
+  return double(host_ns());
 }
 
 Matrix inverse(const Matrix& a) {       // of a rotation and a move
@@ -244,8 +242,7 @@ void wait(int picture) {
   if (s_fixed_clock || s_parts.empty() || (s_parts.size() == 1 && s_parts[0] == 1)) return;
   const double left = s_start + (s_parts[picture] + kDelay) * kPeriod - now_ns();
   if (left <= 0) return;
-  timespec t{0, long(std::min(left, 2 * kPeriod))};
-  nanosleep(&t, nullptr);
+  host_sleep(uint64_t(std::min(left, 2 * kPeriod)));
 }
 
 bool draw_again(int picture) {

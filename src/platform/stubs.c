@@ -37,3 +37,9 @@ NOTHING(__begin_critical_region) NOTHING(__end_critical_region) NOTHING(OSLink) 
 
 /* GQR4 ^ GQR5 ^ GQR6 ^ GQR7 on the console: of the passwords that a machine makes for itself. */
 u32 password_get_console_hash(void) { return 0; }
+
+#ifdef _WIN32
+/* Named by functions that never run here; the linker for Linux drops those. */
+char __files[0x200];
+NOTHING(mmu_map_range)
+#endif

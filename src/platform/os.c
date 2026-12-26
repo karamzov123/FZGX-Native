@@ -2,16 +2,14 @@
  *
  * The console has one processor and runs the ready thread with the highest priority. The same happens here on one host
  * thread: a thread runs until it waits, and callbacks ("interrupts") only run in port_poll and while everything waits. */
-#define _GNU_SOURCE
+#include "host.h"
 #include "port.h"
 
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
 #include <time.h>
-#include <ucontext.h>
 
 #define TICKS_PER_RETRACE (TICKS_PER_SECOND * 1001ll / 60000)
 #define THREADS 16
@@ -26,8 +24,7 @@ int port_sound_missing(void);    /* sound_out.cpp: milliseconds to make now, or 
 enum { FREE, READY, RETRACE, QUEUE, DONE };
 typedef struct {
     OSThread *id;
-    ucontext_t context;
-    void *stack;
+    void *fiber;
     OSThreadQueue *queue;
     void *(*entry)(void *);
     void *argument;
@@ -63,7 +60,8 @@ static void run(Thread *next) {
     if (next == from) return;
     current = next;
     next->last_run = ++runs;
-    swapcontext(&from->context, &next->context);
+    if (!from->fiber) from->fiber = host_fiber_here();
+    host_fiber_switch(from->fiber, next->fiber);
 }
 
 /* The current thread has to wait: let the others run, and time pass when all of them wait. */
@@ -96,7 +94,10 @@ BOOL OSCreateThread(OSThread *id, OSThreadStartFunction entry, void *argument, v
     for (i = 1; !t && i < THREADS; i++)
         if (threads[i].state == FREE) t = &threads[i];
     if (!t) OSPanic(__FILE__, __LINE__, "too many threads");
-    if (!t->stack) t->stack = mmap(NULL, STACK_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT | MAP_STACK, -1, 0);
+    if (!threads[0].fiber) threads[0].fiber = host_fiber_here();     /* Windows: before the first other one */
+    if (t->fiber) host_fiber_free(t->fiber);
+    t->fiber = host_fiber_new(STACK_SIZE, thread_main);
+    if (!t->fiber) OSPanic(__FILE__, __LINE__, "no memory for a thread");
     t->id = id;
     t->entry = entry;
     t->argument = argument;
@@ -104,11 +105,6 @@ BOOL OSCreateThread(OSThread *id, OSThreadStartFunction entry, void *argument, v
     t->suspended = 1;
     t->priority = priority;
     memset(id, 0, sizeof *id);
-    getcontext(&t->context);
-    t->context.uc_stack.ss_sp = t->stack;
-    t->context.uc_stack.ss_size = STACK_SIZE;
-    t->context.uc_link = NULL;
-    makecontext(&t->context, thread_main, 0);
     return TRUE;
 }
 
@@ -208,9 +204,8 @@ static u64 extra;       /* fixed clock: a little time per question, so that loop
 static VIRetraceCallback before_retrace, after_retrace;
 
 static u64 host_ticks(void) {
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return t.tv_sec * (u64)TICKS_PER_SECOND + t.tv_nsec * (u64)(TICKS_PER_SECOND / 1000) / 1000000;
+    const u64 ns = host_ns();
+    return ns / 1000000000 * TICKS_PER_SECOND + ns % 1000000000 * (TICKS_PER_SECOND / 1000) / 1000000;
 }
 static u64 start_ticks, start_time;
 
@@ -257,8 +252,7 @@ void port_next_retrace(void) {
     if (!fixed_clock) {
         s64 left = start_ticks + (retraces + 1) * TICKS_PER_RETRACE - host_ticks();
         if (left > 0) {
-            struct timespec t = {0, left * 1000000000ll / TICKS_PER_SECOND};
-            nanosleep(&t, NULL);
+            host_sleep(left * 1000000000ll / TICKS_PER_SECOND);
         } else if (left < -10 * TICKS_PER_RETRACE) {
             start_ticks -= left;            /* far behind: do not hurry to catch up */
             start_time -= left;
@@ -275,7 +269,7 @@ void port_next_retrace(void) {
         if (threads[i].state == RETRACE) threads[i].state = READY;
 }
 
-/* When the picture that the game is working on is due, in the time of clock_gettime. */
+/* When the picture that the game is working on is due, in the time of host_ns. */
 u64 port_retrace_ns(void) {
     u64 ticks = start_ticks + retraces * TICKS_PER_RETRACE;
     return ticks / TICKS_PER_SECOND * 1000000000ull + ticks % TICKS_PER_SECOND * 1000000000ull / TICKS_PER_SECOND;
@@ -317,9 +311,8 @@ u32 OSGetConsoleSimulatedMemSize(void) { return 0x01800000; }
 
 /* Below 4 GB: a pointer that the game keeps in 32 bits stays whole. */
 void *port_map(uintptr_t address, size_t size) {
-    void *p = mmap((void *)address, size, PROT_READ | PROT_WRITE,
-                   MAP_PRIVATE | MAP_ANONYMOUS | (address ? MAP_FIXED_NOREPLACE : MAP_32BIT), -1, 0);
-    if (p == MAP_FAILED || (address && p != (void *)address)) OSPanic(__FILE__, __LINE__, "no %zu bytes at %lx", size, address);
+    void *p = host_map(address, size);
+    if (!p) OSPanic(__FILE__, __LINE__, "no %u bytes at %x", (u32)size, (u32)address);
     return p;
 }
 
@@ -392,6 +385,6 @@ void OSTicksToCalendarTime(OSTime ticks, OSCalendarTime *out) {
     time_t seconds = ticks / TICKS_PER_SECOND + 946684800ll;
     u32 micro = ticks % TICKS_PER_SECOND * 1000000 / TICKS_PER_SECOND;
     struct tm t;
-    gmtime_r(&seconds, &t);
+    t = *gmtime(&seconds);
     *out = (OSCalendarTime){t.tm_sec, t.tm_min, t.tm_hour, t.tm_mday, t.tm_mon, t.tm_year + 1900, t.tm_wday, t.tm_yday, micro / 1000, micro % 1000};
 }

@@ -1,23 +1,22 @@
 /* The disc: the folder that tools/import_disc.py wrote. Compiled with the game's headers. */
-#define _GNU_SOURCE
+#include "host.h"
 #include "port.h"
 
-#include <dirent.h>
-#include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <sys/stat.h>
 #include <unistd.h>
+#include <sys/stat.h>
+#ifndef PATH_MAX
+#define PATH_MAX 4096
+#endif
 
 /* entry numbers count through the folders in order, a folder before what it holds, as on a disc */
 typedef struct { char *name; int parent, next, folder; u32 size; char *path; } Entry;
 static Entry *entries;
 static int entry_count, entry_room, current_folder;
-
-static int by_name(const struct dirent **a, const struct dirent **b) { return strcasecmp((*a)->d_name, (*b)->d_name); }
 
 static void add(const char *path, const char *name, int parent) {
     struct stat info;
@@ -30,16 +29,14 @@ static void add(const char *path, const char *name, int parent) {
     entry_count++;
     entries[self] = (Entry){strdup(name), parent, self + 1, S_ISDIR(info.st_mode), (u32)info.st_size, strdup(path)};
     if (S_ISDIR(info.st_mode)) {
-        struct dirent **list;
-        int i, n = scandir(path, &list, NULL, by_name);
+        char **names;
+        int i, n = host_list(path, &names);
         for (i = 0; i < n; i++) {
-            if (list[i]->d_name[0] != '.') {
-                char child[PATH_MAX];
-                if (snprintf(child, sizeof child, "%s/%s", path, list[i]->d_name) < (int)sizeof child) add(child, list[i]->d_name, self);
-            }
-            free(list[i]);
+            char child[PATH_MAX];
+            if (snprintf(child, sizeof child, "%s/%s", path, names[i]) < (int)sizeof child) add(child, names[i], self);
+            free(names[i]);
         }
-        free(list);
+        if (n >= 0) free(names);
         entries[self].next = entry_count;
     }
 }
@@ -55,7 +52,7 @@ s32 DVDConvertPathToEntrynum(const char *path) {
     int at = current_folder;
     if (*path == '/') at = 0;
     while (*path) {
-        const char *end = strchrnul(path, '/');
+        const char *end = path + strcspn(path, "/");
         int length = end - path, i;
         if (length == 2 && !strncmp(path, "..", 2)) at = entries[at].parent;
         else if (length && !(length == 1 && *path == '.')) {
@@ -97,7 +94,7 @@ static s32 read_file(DVDFileInfo *file, void *to, s32 length, s32 offset) {
     static struct { int entry, handle; } open_files[8];
     static int next;
     int i;
-    ssize_t n;
+    s64 n;
     if (offset < 0 || length < 0 || offset > file->length || (s64)offset + length >= (s64)file->length + 32)     /* as the SDK */
         OSPanic(__FILE__, __LINE__, "%s: %d bytes at %d of %u", entries[file->startAddr].path, length, offset, file->length);
     for (i = 0; i < 8; i++)
@@ -106,9 +103,9 @@ static s32 read_file(DVDFileInfo *file, void *to, s32 length, s32 offset) {
         i = next++ % 8;
         if (open_files[i].handle > 0) close(open_files[i].handle);
         open_files[i].entry = file->startAddr;
-        open_files[i].handle = open(entries[file->startAddr].path, O_RDONLY | O_CLOEXEC);
+        open_files[i].handle = host_open(entries[file->startAddr].path);
     }
-    n = pread(open_files[i].handle, to, length, offset);
+    n = host_read_at(open_files[i].handle, to, length, offset);
     if (n < 0) OSPanic(__FILE__, __LINE__, "cannot read %s", entries[file->startAddr].path);
     memset((u8 *)to + n, 0, length - n);        /* the game reads whole 32-byte blocks */
     return length;
