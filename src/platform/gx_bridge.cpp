@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "dolphin/gx/__gx.h"
+#include "host.h"
 #include "settings.hpp"
 #include "smooth.hpp"
 #include "gfx/texture.hpp"
@@ -177,6 +178,8 @@ void port_start_frames() {
   if (const char* n = std::getenv("FZGX_PICTURES")) s_picture_every = std::atoi(n), s_stream = AuroraReadbackCreateStream();
   if (const char* n = std::getenv("FZGX_FRAMES")) s_last_frame = std::atoi(n);
   begin_frame();
+  // Without this, what is drawn before its shader is compiled stays away. The shadow of a car is drawn once for the whole race.
+  AuroraSetDrawsBlocking(true);
 }
 
 void VISetNextFrameBuffer(void*) { s_show = true; }
@@ -201,16 +204,37 @@ static void handle_events() {
   settings::follow_window();
 }
 
+// FZGX_TRACE_TIME=1: at the end (FZGX_FRAMES), how long the frames took and which took longest
+static std::vector<std::pair<float, unsigned>> s_times;
+static void trace_time() {
+  static const bool trace = std::getenv("FZGX_TRACE_TIME");
+  static unsigned long long last;
+  if (!trace) return;
+  const unsigned long long now = host_ns();
+  if (last) s_times.emplace_back((now - last) / 1e6f, s_frames);
+  last = now;
+}
+static void print_times() {
+  if (s_times.empty()) return;
+  std::sort(s_times.rbegin(), s_times.rend());
+  int late = 0;
+  for (const auto& t : s_times) late += t.first > 1000 / 60.f;
+  std::printf("frame time: half under %.2f ms, 99%% under %.2f ms, %d over 16.7 ms; longest:", s_times[s_times.size() / 2].first, s_times[s_times.size() / 100].first, late);
+  for (size_t i = 0; i < s_times.size() && i < 14; ++i) std::printf(" %.0f@%u", s_times[i].first, s_times[i].second);
+  std::printf("\n");
+}
+
 static void take_picture(unsigned name) {
   Picture p{name, 0, 0};
   if (AuroraReadbackCaptureColor(s_stream, name, &p.w, &p.h)) s_waiting.push_back(p);
 }
 
 // The game has finished a picture and waits for the retrace.
-void port_show_frame() {
-  if (!s_show) return;
+int port_show_frame() {
+  if (!s_show) return 0;
   s_show = false;
   ++s_frames;
+  trace_time();
   const int more = smooth::end_frame();         // pictures to show besides this one; -1: not even this one
   capture_peeks();
   const bool picture = s_picture_every && s_frames % s_picture_every == 0;
@@ -234,11 +258,13 @@ void port_show_frame() {
     handle_events();
   }
   if (s_last_frame && s_frames >= unsigned(s_last_frame)) {
+    print_times();
     std::printf("%u frames\n", s_frames);
     port_quit();
   }
   begin_frame();
   smooth::begin_frame();
+  return 1;
 }
 
 // The game asks the time in a loop until the graphics card is done. Commands are read on another thread: wait for that one instead.

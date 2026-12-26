@@ -85,6 +85,7 @@ static void switch_if_needed(void) {
 }
 
 static void thread_main(void) {
+    host_flush_tiny_floats();
     current->argument = current->entry(current->argument);
     current->state = DONE;
     wait_for_turn();
@@ -272,11 +273,15 @@ OSTick OSGetTick(void) {
     return tick;
 }
 
+static int only_loading;        /* the game shows nothing new and waits until files are read */
 void port_next_retrace(void) {
     int i, nested = in_callback;
     if (!fixed_clock) {
         s64 left = start_ticks + (retraces + 1) * TICKS_PER_RETRACE - host_ticks();
-        if (left > 0) {
+        if (left > 0 && only_loading) {
+            start_ticks -= left;            /* the next retrace is now; the time of day stays */
+            start_time -= left;
+        } else if (left > 0) {
             host_sleep(left * 1000000000ll / TICKS_PER_SECOND);
         } else if (left < -10 * TICKS_PER_RETRACE) {
             start_ticks -= left;            /* far behind: do not hurry to catch up */
@@ -307,11 +312,19 @@ u32 VIGetRetraceCount(void) {
     return retraces;
 }
 void port_test_frame(void);      /* game.c */
+int port_is_loading(void);
 void VIWaitForRetrace(void) {
     if (in_callback) return;
-    if (current == threads) { port_test_frame(); port_show_frame(); }
+    if (current == threads) {
+        port_test_frame();
+        /* Its loops for loading read one piece between two retraces. That is as fast as the console's disc, and here seconds of waiting. */
+        static unsigned read;           /* the unpacker (som.c) has its piece already when it waits */
+        only_loading = !port_show_frame() && (port_is_loading() || read != finished_end);
+        read = finished_end;
+    }
     current->state = RETRACE;
     wait_for_turn();
+    if (current == threads) only_loading = 0;
 }
 VIRetraceCallback VISetPreRetraceCallback(VIRetraceCallback c) { VIRetraceCallback old = before_retrace; before_retrace = c; return old; }
 VIRetraceCallback VISetPostRetraceCallback(VIRetraceCallback c) { VIRetraceCallback old = after_retrace; after_retrace = c; return old; }

@@ -12,7 +12,7 @@
 void port_poll(void);                       /* runs the callbacks of finished work */
 void port_finish(void (*call)(void *, s32), void *argument, s32 result);
 void port_next_retrace(void);
-void port_show_frame(void);                 /* gx_bridge.cpp */
+int port_show_frame(void);                  /* gx_bridge.cpp; 0: there was no new picture */
 void port_flushed(const void *data, u32 size);
 void *port_map(uintptr_t address, __SIZE_TYPE__ size);
 #endif

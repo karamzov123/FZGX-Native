@@ -16,6 +16,18 @@ void *host_fiber_new(__SIZE_TYPE__ stack, void (*start)(void));
 void host_fiber_free(void *fiber);
 void host_fiber_switch(void *from, void *to);
 
+/* Results too small for a normal float become zero, as OSInit sets it on the console. Without it the fading echo of the reverb
+ * takes twenty times as long. Every new fiber needs it: Windows starts them with the usual settings. */
+static inline void host_flush_tiny_floats(void) {
+#if defined(__x86_64__) || defined(__i386__)
+    __builtin_ia32_ldmxcsr(__builtin_ia32_stmxcsr() | 0x8000);
+#elif defined(__aarch64__)
+    unsigned long long control;
+    __asm__("mrs %0, fpcr" : "=r"(control));
+    __asm__("msr fpcr, %0" : : "r"(control | 1ull << 24));
+#endif
+}
+
 /* Files. Paths are UTF-8. */
 long long host_read_at(int file, void *to, __SIZE_TYPE__ size, long long offset);
 int host_open(const char *path);                /* for host_read_at; -1: not possible */

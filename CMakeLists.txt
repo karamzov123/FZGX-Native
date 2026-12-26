@@ -172,6 +172,8 @@ add_executable(fzgx src/platform/main.cpp src/platform/first_start.cpp src/platf
 target_compile_definitions(fzgx PRIVATE FZGX_SOURCE_DIR="${CMAKE_SOURCE_DIR}" FZGX_REGION="${FZGX_REGION}")
 list(GET _programs ${FZGX_VERSION} _program)
 set_target_properties(fzgx PROPERTIES OUTPUT_NAME ${_program})
+# Every shader the game was seen to need. They are compiled at the first start, so that no picture waits for one later.
+configure_file(data/initial_pipeline_cache.db initial_pipeline_cache.db COPYONLY)
 target_link_libraries(fzgx PRIVATE nod::nod gx_bridge aurora::core aurora::gx aurora::vi aurora::pad)
 if(WIN32)
   # Below 4 GB like on Linux: the game keeps some pointers in 32 bits.

@@ -25,6 +25,17 @@ went into reading the draw commands and little into the game's own logic. Now 1.
 
 - The draw commands are read on a thread of their own, as Aurora does by default. `FZGX_INLINE=1` is the old way, to compare.
 - A frame's pipelines are looked up once, lists of indices are written in one go, and the reverb keeps its state in registers (40% less time).
+- Results too small for a normal float become zero, as on the console (`OSInit`). The fading echo of the reverb took twenty times as long without.
+
+**Waiting (`FZGX_TRACE_TIME=1` prints the longest frames).** The game's loops for loading read one piece between two retraces, at the pace of a
+disc. While it shows nothing new and only loads, the next retrace now comes at once: Customize opens in 0.05 s instead of 3.4, Pilot Profiles in
+0.04 instead of 3.6, a race in 0.1 instead of 0.7.
+
+**Shaders.** Draws wait for their shader. Aurora leaves them out otherwise, and what the game draws only once stayed away: at the first start
+cars had no shadows. So that nothing waits long, `data/initial_pipeline_cache.db` lists the 2259 shaders that all courses, cars, chapters and menus
+were seen to need; the first start compiles them in about 6 s behind the opening logos (22 threads; the title may pause for a second or so on slow
+computers, once). It holds settings of the graphics chip, nothing from the disc. A shader that is not in it costs one short pause.
+When the layout of Aurora's `PipelineConfig` changes, the list has to be made again: play with an empty folder and merge the `pipeline_cache.db` files.
 
 Pictures and sound are the same as before. Other ports do likewise: Dusklight (Twilight Princess, also on Aurora) keeps the game's logic and changes how
 it draws, one draw for 300 particles and joined display lists; Kaze Emanuar's Super Mario 64 rewrites game code, but for the console's own processor.

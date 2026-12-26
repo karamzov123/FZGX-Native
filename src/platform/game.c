@@ -2,6 +2,7 @@
  * decrypt and unpack the main module. Compiled with the game's headers. */
 #include "game/game_camera.h"
 #include "rel/main_rel/perspective.h"
+#include "host.h"
 #include "port.h"
 #include "dol/av.h"
 #include "mathutil_data.h"
@@ -28,6 +29,8 @@ extern s16 game_submode;
 extern s32 game_submode_timer;
 int load_is_busy(void);
 int ghost_is_loading(void);
+s32 som_is_thread_running(void);
+int port_is_loading(void) { return load_is_busy() || som_is_thread_running(); }
 void game_init_race_state(void *setup, u8 lap_count, u8 time_limit_laps, u8 course_or_cup, u8 next_game_mode, u8 racers, u32 flags);
 void game_set_player_entrants(u8 count, MachineEntrant *src);
 void game_set_demo_player_car_count(u8 value);
@@ -35,6 +38,7 @@ BOOL DVDOpen(const char *path, DVDFileInfo *file);
 
 void port_run_game(void) {
     DVDFileInfo file;
+    host_flush_tiny_floats();
     OSInit();
     DVDInit();
     if (!DVDOpen("/port/boot_picture.bin", &file)) OSPanic(__FILE__, __LINE__, "import the disc again: no boot picture");

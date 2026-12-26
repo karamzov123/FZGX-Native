@@ -6,7 +6,7 @@
 //   FZGX_SET="shape=2 scale=3"    settings for this run (settings.cpp has the names); they are not saved
 //   FZGX_INLINE=1          draw commands are read on the game's thread, not one of their own
 //   FZGX_D3D12=1           Direct3D 12 on Windows, not Vulkan
-//   FZGX_FRAMES=N, FZGX_PICTURES=N, FZGX_TRACE_DISC=1    for tests
+//   FZGX_FRAMES=N, FZGX_PICTURES=N, FZGX_TRACE_DISC=1, FZGX_TRACE_TIME=1    for tests
 #include <aurora/aurora.h>
 #include <aurora/pad.hpp>
 #include "first_start.hpp"
