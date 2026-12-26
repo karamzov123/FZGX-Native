@@ -94,6 +94,15 @@ SDL_JoystickID add_controller(SDL_JoystickID which) noexcept {
              controller.m_pid, static_cast<int>(SDL_GetGamepadType(ctrl)));
     g_GameControllers[instance] = controller;
 
+    if (controller.m_isGameCube) {
+      // The adapter keeps a motor on after the program that started it is gone, and SDL sends nothing for a stop when it
+      // has not started the motor itself. Under the lock only the last of the two states goes out.
+      SDL_LockJoysticks();
+      SDL_RumbleGamepad(ctrl, 1, 1, 0);
+      SDL_RumbleGamepad(ctrl, 0, 0, 0);
+      SDL_UnlockJoysticks();
+    }
+
     if (resolve_ports) {
       resolve_ports();
     }
