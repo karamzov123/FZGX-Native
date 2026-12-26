@@ -14,6 +14,7 @@
 #include "game/race_state.h"
 #include "game/main_rel/car_types.h"
 #include "game/main_rel/car_flags.h"
+#include "game/tv_mode.h"
 
 void OSInit(void);
 void game_main_init(void);
@@ -38,7 +39,14 @@ void port_run_game(void) {
     DVDInit();
     if (!DVDOpen("/port/boot_picture.bin", &file)) OSPanic(__FILE__, __LINE__, "import the disc again: no boot picture");
     DVDReadPrio(&file, boot_picture_image, sizeof boot_picture_image, 0, 2);
+#if VERSION == VERSION_JPN
+    main_language = LANGUAGE_JAPANESE;   /* the disc lacks the pictures of the menus in English */
+#else
     main_language = LANGUAGE_ENGLISH;    /* as main() in game_main.c */
+#endif
+#if VERSION == VERSION_PAL
+    tv_mode_question.state = TV_MODE_DONE;      /* always 60 Hz (stubs.c) */
+#endif
     game_main_init();
     main_rel_prolog();
     port_smooth_effects();

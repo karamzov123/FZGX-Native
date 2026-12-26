@@ -3,6 +3,7 @@
  * stereo samples at 32 kHz. It replaces AXOut.c, which talked to that DSP.
  * Addresses in the list are 32 bits wide, which is enough here: the executable and the arena lie below 4 GB. */
 #include "port.h"
+#include "version.h"
 #include "minmax.h"
 #include <string.h>
 #include "dolphin/ax.h"
@@ -124,6 +125,13 @@ static void mix_voice(AXPB *p) {
             mono[i] = clamp16(resampled(p) * p->ve.currentVolume >> 15);
             p->ve.currentVolume += p->ve.currentDelta;
         }
+#if VERSION == VERSION_PAL
+        if (p->lpf.on) {        /* low-pass filter */
+            s16 y = p->lpf.yn1;
+            for (i = 0; i < MS; i++) mono[i] = y = clamp16((mono[i] * p->lpf.a0 + y * p->lpf.b0) >> 15);
+            p->lpf.yn1 = y;
+        }
+#endif
         if (p->itd.flag) {
             s16 *before = address_at(&p->itd.bufferHi);
             delayed(left, mono, before, MS, MIN(p->itd.shiftL, 32));
@@ -207,14 +215,22 @@ static void run_list(const u16 *c) {
 }
 
 /* ---- AXOut.c ---- */
+#if VERSION == VERSION_PAL
+void __AXOutInit(u32 buffers) {
+#else
 void __AXOutInit(void) {
+#endif
     frame_callback = NULL;
     frame = 0;
     __AXNextFrame(surround, output[1]);
     started = 1;
 }
 void __AXOutQuit(void) { started = 0; frame_callback = NULL; }
+#if VERSION == VERSION_PAL
+void (*AXRegisterCallback(void (*callback)(void)))(void) { void (*before)(void) = frame_callback; frame_callback = callback; return before; }
+#else
 void AXRegisterCallback(void (*callback)(void)) { frame_callback = callback; }
+#endif
 
 /* Whether the driver's queue of 64 commands is nearly full and a step would empty it. */
 extern s8 sound_ax_update_is_enabled;

@@ -1,7 +1,7 @@
 # F-Zero GX for PC
 
 A native build of the decompiled F-Zero GX (`extern/fzgx`), with [Aurora](https://github.com/encounter/aurora) for graphics, windows and
-controllers. No game data is in this repository: you need your own copy of the USA disc (`GFZE01`).
+controllers. No game data is in this repository: you need your own copy of the disc: USA (`GFZE01`), Europe (`GFZP01`) or Japan (`GFZJ01`).
 
 ## Status
 
@@ -11,6 +11,7 @@ Runs on 64-bit Linux and Windows, with sound, rumble and saves, in any picture s
 |---|---|
 | Tried and working | Grand Prix (a full cup), all 26 Grand Prix and AX courses, VS Battle with two to four players, Practice, Time Attack, Story chapter 1 with its videos, building a machine in the Garage |
 | Started and raced, not played to the end | Story chapters 2 to 9 |
+| European and Japanese versions, not played to the end | The menus, a whole race, the start of Story chapter 1, a new save |
 | Windows | Tried under Wine only so far: races, saves, the first start |
 | Not tried yet | Saves and replays from a console |
 
@@ -18,8 +19,8 @@ Runs on 64-bit Linux and Windows, with sound, rumble and saves, in any picture s
 
 ## Download
 
-The [releases](https://github.com/karamzov123/fzero-gx-pc/releases) have a package for Windows and one for Linux. Unpack it and start `fzgx`: the first
-start asks for your disc image (`.iso` or `.rvz`) and prepares the game's files. The Linux package needs Python 3 for that.
+The [releases](https://github.com/karamzov123/fzero-gx-pc/releases) have a package for Windows and one for Linux. Unpack it and start `fzgx`, or
+`fzgx-europe` or `fzgx-japan` for a disc of that region: the first start asks for your disc image (`.iso` or `.rvz`) and prepares the game's files. The Linux package needs Python 3 for that.
 
 ## Build and run
 
@@ -34,7 +35,8 @@ build/dev/fzgx path/to/disc.iso     # or .rvz; later just build/dev/fzgx
 ```
 
 The first start prepares the game's files in `~/.local/share/fzgx/disc` (1.6 GB); the disc image is not needed after that. Without a disc
-image it asks for one. `FZGX_DISC` names another folder for the files.
+image it asks for one. `-DFZGX_REGION=GFZP01` or `GFZJ01` builds `fzgx-europe` or `fzgx-japan`, whose files go to `disc-europe` and `disc-japan`.
+The European game always runs at 60 Hz. It starts a new save in the language of your system; its Options have the others. `FZGX_DISC` names another folder for the files.
 
 For Windows, the program is built on Linux with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw): `cmake/mingw.cmake` has the command.
 

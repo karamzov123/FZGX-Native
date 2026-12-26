@@ -14,8 +14,8 @@ def disc_files(image):
     """{path: (offset, size)} of a GameCube disc image"""
     with open(image, 'rb') as f:
         head = f.read(0x440)
-        if head[:6] != b'GFZE01':
-            sys.exit(f'{image}: not the USA disc of F-Zero GX (GFZE01), but {head[:6]!r}')
+        if head[:6] not in BOOT_PICTURES:
+            sys.exit(f'{image}: not a disc of F-Zero GX, but {head[:6]!r}')
         offset, size = struct.unpack_from('>II', head, 0x424)
         f.seek(offset)
         table = f.read(size)
@@ -150,21 +150,25 @@ def sound_bank(data):
     def longs(at):
         return struct.unpack_from('>I', data, at)[0]
 
-    size, bank = longs(0xAC), 0xC0
+    header = data.index(b'gcaxTBLD')        # 0xA0, or 0x20 in the European version
+    fields, late = header + 0x20, header == 0x20
+    # the European version counts from the start of the file, whose header has the size, and has longer records
+    size, bank = (longs(0xC) + 0x20, 0) if late else (longs(header + 0xC), fields)
     waves, end = bank + size, bank + size
-    swap('40I', 0, end)         # file header and area sizes
-    swap('8I', 0xA0, end)       # the bank's header; the loader reads on into the bank itself
-    swap('2I', bank, end)       # +8: slot count, +0xC: bank and effect ids, single bytes
-    swap('11I', bank + 0x10, end)
+    swap(f'{header // 4}I', 0, end)         # file header and area sizes
+    swap('8I', header, end)     # the bank's header; the loader reads on into the bank itself
+    swap('2I', fields, end)       # +8: slot count, +0xC: bank and effect ids, single bytes
+    swap('11I', fields + 0x10, end)
     swap('8I', waves, len(data))
-    swap('I', waves + 0x20, len(data))
-    lists, programs, _, sequences, common, tracks, effects, _, samples = struct.unpack_from('>9I', data, bank + 0x18)
+    if not late:
+        swap('I', waves + 0x20, len(data))
+    lists, programs, _, sequences, common, tracks, effects, other, samples = struct.unpack_from('>9I', data, fields + 0x18)
 
     swap(f'{(words(bank + lists) >> 8) + 2}H', bank + lists, end)
 
     def note(at):
         swap('2BH8B4h12B', at, end)
-        swap('2f2H', at + 0x20, end)
+        swap('2f2H4x4H' if late else '2f2H', at + 0x20, end)
 
     def program(at):
         swap('4H', at + 8, end)
@@ -181,7 +185,7 @@ def sound_bank(data):
                             note(layer + words(layer + 0x22 + 2 * i))
                 else:
                     for i in range(count + (mode != 0)):
-                        note(layer + 0x20 + 0x30 * i)
+                        note(layer + 0x20 + (0x40 if late else 0x30) * i)
 
     if programs:
         top = bank + programs
@@ -212,17 +216,20 @@ def sound_bank(data):
             region += 8
             for _ in range(data[record] + 1):
                 swap('H', region + 2, end)
+                zones = region + (0x10 if late else 0xC)
+                if late:
+                    swap('H', region + 8, end)
                 for k in range(6):
-                    count, offset = data[region + 0xC + 2 * k], data[region + 0xD + 2 * k]
+                    count, offset = data[zones + 2 * k], data[zones + 1 + 2 * k]
                     for z in range(count + 1):      # the driver may use the one behind the last
                         layout = '2BHh' if k == 3 else '2Bh'            # the pitch needs more bits
-                        at = region + 0xC + offset + struct.calcsize('>' + layout) * z
+                        at = zones + offset + struct.calcsize('>' + layout) * z
                         if at + struct.calcsize('>' + layout) <= region + data[region]:
                             swap(layout, at, end)
                 region += data[region]
 
     if effects:                 # whole numbers up to the next section
-        after = min(o for o in (common, tracks, samples - 4, size) if o > effects)
+        after = min(o for o in (common, tracks, other, samples, size) if o > effects)
         swap(f'{(after - effects) // 4}I', bank + effects, end)
 
     top = bank + samples
@@ -234,7 +241,9 @@ def sound_bank(data):
         kind, stereo = data[at + 0x3A], data[at + 0x3B]
         if kind & 3 == 0:       # plain 16-bit samples
             for part in (0, longs(at + 0x40))[:1 + (stereo == 1)]:
-                swap(f'{last + 1}h', waves + 0x20 + start + part, len(data))
+                first = waves + 0x20 + start + part
+                # the last wave of a European bank claims two samples more than the file has
+                swap(f'{min(last + (not late), (len(data) - first) // 2)}h', first, len(data))
     return bytes(out)
 
 
@@ -275,33 +284,42 @@ def convert(name, data):
     return data
 
 
-BOOT_PICTURE = 0x80095EC0, 0x8C000        # boot_picture_image in main.dol
+BOOT_PICTURES = {b'GFZE01': 0x80095EC0, b'GFZP01': 0x80097DA0, b'GFZJ01': 0x80095520}      # boot_picture_image in main.dol
 
 
 def boot_picture(image, out):
     """The logo at start-up is data of the main program, not a file."""
     with open(image, 'rb') as f:
+        at, length = BOOT_PICTURES[f.read(6)], 0x8C000
         f.seek(0x420)
         dol = struct.unpack('>I', f.read(4))[0]
         f.seek(dol)
         head = struct.unpack('>54I', f.read(0xD8))
         for offset, address, size in zip(head[:18], head[18:36], head[36:54]):
-            if address <= BOOT_PICTURE[0] and BOOT_PICTURE[0] + BOOT_PICTURE[1] <= address + size:
-                f.seek(dol + offset + BOOT_PICTURE[0] - address)
+            if address <= at and at + length <= address + size:
+                f.seek(dol + offset + at - address)
                 pathlib.Path(out, 'port').mkdir(parents=True, exist_ok=True)
-                pathlib.Path(out, 'port', 'boot_picture.bin').write_bytes(f.read(BOOT_PICTURE[1]))
+                pathlib.Path(out, 'port', 'boot_picture.bin').write_bytes(f.read(length))
                 return
     sys.exit(f'{image}: no boot picture')
 
 
 def one(job):
-    image, out, name, offset, size = job
+    image, out, name, offset, size, other = job
     with open(image, 'rb') as f:
         f.seek(offset)
         data = f.read(size)
+        if other:
+            f.seek(other[0])
+            other = f.read(other[1])
     start = time.time()
     try:
-        done = convert(name.rsplit('/', 1)[-1], data)
+        if other and name.endswith('.tbl'):     # the bank says what the waves are
+            done = sound_bank(data + other)[:size]
+        elif other:
+            done = sound_bank(other + data)[len(other):]
+        else:
+            done = convert(name.rsplit('/', 1)[-1], data)
     except Exception as e:
         return name, f'{type(e).__name__}: {e}', 0
     path = pathlib.Path(out, name)
@@ -314,7 +332,10 @@ def main():
     if len(sys.argv) < 3:
         sys.exit(__doc__)
     image, out, pattern = sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else ''
-    jobs = [(image, out, n, *place) for n, place in disc_files(image).items() if re.search(pattern, n)]
+    files = disc_files(image)
+    partner = {'.tbl': '.bin', '.bin': '.tbl'}      # a sound bank and its waves are two files in the European version
+    jobs = [(image, out, n, *place, re.search(r'/PACK\d\.\w+$', n) and files.get(n[:-4] + partner[n[-4:]]))
+            for n, place in files.items() if re.search(pattern, n)]
     jobs.sort(key=lambda j: -j[4] * ('.lz' in j[2]))
     boot_picture(image, out)
     slow, bad = [], 0

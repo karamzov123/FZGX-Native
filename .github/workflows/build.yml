@@ -24,11 +24,11 @@ jobs:
             libx11-xcb-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libdrm-dev libgbm-dev \
             libgl1-mesa-dev libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev libpipewire-0.3-dev libwayland-dev libdecor-0-dev liburing-dev
       - run: cmake -B out -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_BUILD_RPATH='$ORIGIN' -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON
-      - run: cmake --build out --target fzgx
+      - run: for region in GFZE01 GFZP01 GFZJ01; do cmake -DFZGX_REGION=$region out && cmake --build out --target fzgx || exit 1; done
       - run: ldd out/fzgx
       - run: tools/package.sh out fzero-gx-pc-linux && tar -czf fzero-gx-pc-linux.tar.gz fzero-gx-pc-linux
       - name: It starts and asks for the disc image
-        run: cd "$(mktemp -d)" && (FZGX_HEADLESS=1 "$GITHUB_WORKSPACE/fzero-gx-pc-linux/fzgx" 2>&1 || true) | grep 'No game files'
+        run: cd "$(mktemp -d)" && for name in fzgx fzgx-europe fzgx-japan; do (FZGX_HEADLESS=1 "$GITHUB_WORKSPACE/fzero-gx-pc-linux/$name" 2>&1 || true) | grep 'No game files' || exit 1; done
       - uses: actions/upload-artifact@v7
         with: {name: linux, path: fzero-gx-pc-linux.tar.gz}
   windows:
@@ -45,7 +45,7 @@ jobs:
           mkdir /tmp/mingw && tar -xf mingw.tar.xz -C /tmp/mingw --strip-components=1 && unzip -q python.zip -d /tmp/python
           echo MINGW_ROOT=/tmp/mingw >> "$GITHUB_ENV"
       - run: cmake -B out -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw.cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON -DFETCHCONTENT_BASE_DIR=$PWD/out-deps
-      - run: cmake --build out --target fzgx
+      - run: for region in GFZE01 GFZP01 GFZJ01; do cmake -DFZGX_REGION=$region out && cmake --build out --target fzgx || exit 1; done
       - run: PYTHON=/tmp/python STRIP=/tmp/mingw/bin/llvm-strip DEPS=out-deps tools/package.sh out fzero-gx-pc-windows && zip -qr fzero-gx-pc-windows.zip fzero-gx-pc-windows
       - uses: actions/upload-artifact@v7
         with: {name: windows, path: fzero-gx-pc-windows.zip}
@@ -59,8 +59,10 @@ jobs:
         shell: bash
         run: |
           7z x fzero-gx-pc-windows.zip > /dev/null
-          (FZGX_HEADLESS=1 fzero-gx-pc-windows/fzgx.exe 2>&1 || true) | tee log
-          grep 'No game files' log
+          for name in fzgx fzgx-europe fzgx-japan; do
+            (FZGX_HEADLESS=1 fzero-gx-pc-windows/$name.exe 2>&1 || true) | tee log
+            grep 'No game files' log
+          done
           (fzero-gx-pc-windows/python/python.exe fzero-gx-pc-windows/tools/import_disc.py 2>&1 || true) | tee log
           grep 'disc image' log
   release:
@@ -72,6 +74,6 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with: {merge-multiple: true}
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease --title "$GITHUB_REF_NAME" --notes "Unpack it and start fzgx. You need your own disc image of the USA version (.iso or .rvz); the first start asks for it. The Linux one also needs Python 3." fzero-gx-pc-*
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease --title "$GITHUB_REF_NAME" --notes "Unpack it and start fzgx, or fzgx-europe or fzgx-japan for a disc of that region. You need your own disc image (.iso or .rvz); the first start asks for it. The Linux one also needs Python 3." fzero-gx-pc-*
         env:
           GH_TOKEN: ${{ github.token }}

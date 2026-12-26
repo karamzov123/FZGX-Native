@@ -19,6 +19,7 @@
 #include "dolphin/card/CARDPriv.h"
 #include "host.h"
 #include "port.h"
+#include "port_region.h"
 
 #define BLOCK 0x2000
 #define BLOCKS 2043             /* of the largest card */
@@ -323,7 +324,7 @@ static BOOL inserted(s32 chan) {
 
 static void name_path(struct Card *card, File *f) {
     static const char plain[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._- ";
-    int n = snprintf(f->path, sizeof f->path, "%s/8P-GFZE-", card->folder), i;
+    int n = snprintf(f->path, sizeof f->path, "%s/8P-" GAME_CODE "-", card->folder), i;
     for (i = 0; i < 32 && f->entry.fileName[i]; i++) {
         u8 c = f->entry.fileName[i];
         n += snprintf(f->path + n, sizeof f->path - n, strchr(plain, c) ? "%c" : "__%02x__", c);
@@ -376,7 +377,7 @@ static void load(struct Card *card, const char *name, const u64 *serial) {
     if (snprintf(path, sizeof path, "%s/%s", card->folder, name) >= (int)sizeof path) return;
     in = fopen(path, "rb");
     if (!in) return;
-    if (fread(&entry, sizeof entry, 1, in) == 1 && memcmp(entry.gameName, "GFZE8P", 6) == 0) {
+    if (fread(&entry, sizeof entry, 1, in) == 1 && memcmp(entry.gameName, GAME_CODE "8P", 6) == 0) {
         turn((u8 *)&entry, "40x2w2h2x2h2xw");
         while (f < card->files + FILES && f->data) f++;
         if (f < card->files + FILES && entry.length >= 2 && entry.length <= BLOCKS && fstat(fileno(in), &info) == 0 &&
@@ -496,7 +497,7 @@ s32 CARDCreateAsync(s32 chan, const char *name, u32 size, CARDFileInfo *info, CA
     f->data = calloc(1, size);
     if (!f->data) return end(chan, CARD_RESULT_IOERROR);
     memset(&f->entry, 0xFF, sizeof f->entry);
-    memcpy(f->entry.gameName, "GFZE", 4);
+    memcpy(f->entry.gameName, GAME_CODE, 4);
     memcpy(f->entry.company, "8P", 2);
     memset(f->entry.fileName, 0, 32);
     memcpy(f->entry.fileName, name, strlen(name));

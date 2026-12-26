@@ -144,6 +144,19 @@ void press(int i) {
 
 extern "C" int port_everything_open() { return value(UNLOCK); }
 
+// The language a new save of the European game starts with, in the numbers of game/language.h; the game has its own setting for it.
+extern "C" int port_language() {
+  static const char* const names[] = {"en", "de", "fr", "es", "it"};
+  int count = 0, found = 0;
+  if (SDL_Locale** wanted = SDL_GetPreferredLocales(&count)) {
+    for (int i = count; i-- > 0;)       // the first one known counts
+      for (int k = 0; k < 5; ++k)
+        if (!std::strcmp(wanted[i]->language, names[k])) found = k;
+    SDL_free(wanted);
+  }
+  return found;
+}
+
 void load(AuroraConfig& config) {
   if (!std::getenv("FZGX_HEADLESS")) {
     if (char* folder = SDL_GetPrefPath(nullptr, "fzgx")) s_file = std::string(folder) + "settings.txt", SDL_free(folder);

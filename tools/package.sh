@@ -1,5 +1,5 @@
 #!/bin/bash
-# package.sh BUILD_FOLDER NAME: puts what a player needs into NAME/ (a new folder). For Windows, set PYTHON to the unpacked "embeddable"
+# package.sh BUILD_FOLDER NAME: puts what a player needs into NAME/ (a new folder), with the program of each region that was built. For Windows, set PYTHON to the unpacked "embeddable"
 # Python and STRIP to the strip of the compiler. No game data goes in: the player's own disc image is prepared at the first start.
 set -e
 build=$1; out=$2; root=$(cd "$(dirname "$0")/.." && pwd)
@@ -7,16 +7,17 @@ build=$1; out=$2; root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$out"/{tools,licenses,extern/fzgx/tools/consolidate}
 if [ -f "$build/fzgx.exe" ]; then
   # not Microsoft's shader compiler (dxcompiler.dll, dxil.dll): its terms are not ours to accept for players; Windows has another
-  for file in "$build"/fzgx.exe "$build"/*.dll; do
+  for file in "$build"/fzgx*.exe "$build"/*.dll; do
     case $file in */dxcompiler.dll | */dxil.dll) ;; *) cp "$file" "$out"/ ;; esac
   done
   cp -r "$PYTHON" "$out/python"
-  "${STRIP:-strip}" "$out/fzgx.exe"
+  for file in "$out"/fzgx*.exe; do "${STRIP:-strip}" "$file"; done
 else
-  cp "$build/fzgx" "$out"/
+  for name in fzgx fzgx-europe fzgx-japan; do
+    if [ -f "$build/$name" ]; then cp "$build/$name" "$out"/ && strip "$out/$name"; fi
+  done
   # libraries that are not part of every Linux system
   ldd "$build/fzgx" | awk '$3 ~ /^\// {print $3}' | grep -E "^$(cd "$build" && pwd)/|lib(nod|SDL3|webgpu)" | sort -u | while read -r lib; do cp -L "$lib" "$out"/; done
-  strip "$out/fzgx"
 fi
 cp "$root/tools/import_disc.py" "$out/tools/"
 cp "$root/extern/fzgx/tools/avlz.py" "$out/extern/fzgx/tools/"

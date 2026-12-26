@@ -13,9 +13,17 @@ endif()
 add_subdirectory(extern/aurora EXCLUDE_FROM_ALL)
 
 set(FZGX ${CMAKE_SOURCE_DIR}/extern/fzgx)
+# The game differs a little in each region, so there is a program for each: fzgx, fzgx-europe, fzgx-japan.
+set(FZGX_REGION GFZE01 CACHE STRING "GFZE01 (USA), GFZP01 (Europe) or GFZJ01 (Japan)")
+set(_regions GFZE01 GFZP01 GFZJ01)          # in the order of the decomp's BUILD_VERSION
+set(_programs fzgx fzgx-europe fzgx-japan)
+list(FIND _regions ${FZGX_REGION} FZGX_VERSION)
+if(FZGX_VERSION LESS 0)
+  message(FATAL_ERROR "FZGX_REGION: ${FZGX_REGION}?")
+endif()
 # sdk_addresses.h, which the decomp's configure.py makes from its linker script.
 set(FZGX_GENERATED ${CMAKE_BINARY_DIR}/generated)
-file(STRINGS ${FZGX}/config/GFZE01/ldscript.tpl _lines REGEX "^[ \t]*[A-Za-z0-9_]+[ \t]*=[ \t]*0x[0-9A-Fa-f]+[ \t]*;")
+file(STRINGS ${FZGX}/config/${FZGX_REGION}/ldscript.tpl _lines REGEX "^[ \t]*[A-Za-z0-9_]+[ \t]*=[ \t]*0x[0-9A-Fa-f]+[ \t]*;")
 set(_header "/* Generated from ldscript.tpl by CMakeLists.txt. */\n")
 foreach(_line IN LISTS _lines)
   string(REGEX REPLACE "^[ \t]*([A-Za-z0-9_]+)[ \t]*=[ \t]*(0x[0-9A-Fa-f]+).*" "#define FZGX_ADDR_\\1 \\2" _line "${_line}")
@@ -26,7 +34,7 @@ file(CONFIGURE OUTPUT ${FZGX_GENERATED}/sdk_addresses.h CONTENT "${_header}" @ON
 # Flags every game file needs: it is C11 for MWCC's memory model, with its own C library headers.
 add_library(game_flags INTERFACE)
 target_include_directories(game_flags INTERFACE ${FZGX}/include ${FZGX_GENERATED})
-target_compile_definitions(game_flags INTERFACE BUILD_VERSION=0 VERSION_GFZE01)
+target_compile_definitions(game_flags INTERFACE BUILD_VERSION=${FZGX_VERSION} VERSION_${FZGX_REGION})
 option(FZGX_CHECK "report divisions by zero, NULL accesses and indexes out of bounds in the game's code" OFF)
 if(FZGX_CHECK)
   add_compile_options($<$<COMPILE_LANGUAGE:C>:-fsanitize=integer-divide-by-zero,null,bounds>)
@@ -64,6 +72,9 @@ list(FILTER GAME_DOL EXCLUDE REGEX "^src/dol/(__mem|__start|__va_arg|fstload|mis
 list(APPEND GAME_DOL src/dol/os/heap.c src/dol/ar/arq.c src/dol/runtime/rand.c
   src/dol/runtime/ctype.c src/dol/runtime/float.c src/dol/runtime/ansi_fp.c
   src/dol/runtime/mbstring.c)
+if(FZGX_REGION STREQUAL GFZJ01)
+  list(APPEND GAME_DOL src/dol/runtime/math_api.c)      # __fpclassifyd is a function of its own there
+endif()
 file(GLOB GAME_MAIN RELATIVE ${FZGX} CONFIGURE_DEPENDS ${FZGX}/src/rel/main_rel/*.c)
 list(REMOVE_ITEM GAME_MAIN src/rel/main_rel/relocation.c)
 list(TRANSFORM GAME_DOL PREPEND ${FZGX}/)
@@ -119,12 +130,26 @@ set(_number 10)
 if(WIN32)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
 endif()
+# Three modules of the European game have tables of these names, which are never in memory together on the console.
+set(NAME_ENTRY_TABLES)
+if(FZGX_REGION STREQUAL GFZP01)
+  file(STRINGS ${FZGX}/src/rel/option/name_entry.c _lines REGEX "^(const char|NameEntryPage|s32) .*name_entry_(german|french|spanish|italian|page).*=")
+  foreach(_line IN LISTS _lines)
+    string(REGEX MATCH " \\*?(name_entry_[a-z_]+)\\[" _ "${_line}")
+    if(CMAKE_MATCH_1)
+      list(APPEND NAME_ENTRY_TABLES ${CMAKE_MATCH_1})
+    endif()
+  endforeach()
+endif()
 foreach(_m car_colchg customize interview movie movie_module option pilotpoint profile replay sel story title winning)
   file(GLOB _src CONFIGURE_DEPENDS ${FZGX}/src/rel/${_m}/*.c)
   add_library(module_${_m} OBJECT ${_src})
   target_link_libraries(module_${_m} PRIVATE game_flags)
   target_compile_definitions(module_${_m} PRIVATE _prolog=${_m}_prolog _epilog=${_m}_epilog
     mot_light_calc=${_m}_mot_light_calc mot_light_disp=${_m}_mot_light_disp)
+  foreach(_name IN LISTS NAME_ENTRY_TABLES)
+    target_compile_definitions(module_${_m} PRIVATE ${_name}=${_m}_${_name})
+  endforeach()
   if(WIN32)
     math(EXPR _number "${_number} + 1")
     add_custom_command(OUTPUT ${_m}.module.a
@@ -143,7 +168,9 @@ endforeach()
 
 set_source_files_properties(src/platform/smooth.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/extern/aurora/lib)
 add_executable(fzgx src/platform/main.cpp src/platform/first_start.cpp src/platform/settings.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> $<TARGET_OBJECTS:host> ${MODULE_OBJECTS})
-target_compile_definitions(fzgx PRIVATE FZGX_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_compile_definitions(fzgx PRIVATE FZGX_SOURCE_DIR="${CMAKE_SOURCE_DIR}" FZGX_REGION="${FZGX_REGION}")
+list(GET _programs ${FZGX_VERSION} _program)
+set_target_properties(fzgx PROPERTIES OUTPUT_NAME ${_program})
 target_link_libraries(fzgx PRIVATE nod::nod gx_bridge aurora::core aurora::gx aurora::vi aurora::pad)
 if(WIN32)
   # Below 4 GB like on Linux: the game keeps some pointers in 32 bits.

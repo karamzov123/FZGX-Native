@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -16,6 +17,15 @@
 namespace fs = std::filesystem;
 
 namespace {
+struct Region { const char *code, *name, *folder, *program; };
+constexpr Region kRegions[] = {
+    {"GFZE01", "USA", "disc", "fzgx"}, {"GFZP01", "European", "disc-europe", "fzgx-europe"}, {"GFZJ01", "Japanese", "disc-japan", "fzgx-japan"}};
+const Region& region() {
+  for (const Region& r : kRegions)
+    if (!std::strcmp(r.code, FZGX_REGION)) return r;
+  return kRegions[0];
+}
+
 void set_variable(const char* name, const std::string& text) {
 #ifdef _WIN32
   _putenv_s(name, text.c_str());
@@ -35,7 +45,7 @@ bool is_game(const fs::path& folder) { return fs::is_directory(folder / "init") 
 std::string ask() {
   if (std::getenv("FZGX_HEADLESS") || !SDL_InitSubSystem(SDL_INIT_VIDEO)) return {};
   SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "F-Zero GX",
-      "Choose your disc image of the USA version (.iso, .gcm or .rvz).\nIts files are prepared once, which takes a few seconds.", nullptr);
+      (std::string("Choose your disc image of the ") + region().name + " version (.iso, .gcm or .rvz).\nIts files are prepared once, which takes a few seconds.").c_str(), nullptr);
   static std::atomic<int> state;
   static std::string chosen;
   static const SDL_DialogFileFilter filter[] = {{"Disc images", "iso;gcm;rvz;wia;ciso;gcz"}, {"All files", "*"}};
@@ -62,6 +72,20 @@ void unpack(const fs::path& image, const fs::path& to) {
   if (std::fflush(file.get()) || done != nod_disc_size(disc.get())) give_up("Unpacking " + image.string() + " stopped: disk full or damaged image");
 }
 
+// What is wrong with the image, if anything.
+std::string wrong_disc(const fs::path& image) {
+  char code[7] = {};
+  if (FILE* file = std::fopen(image.string().c_str(), "rb")) {
+    if (std::fread(code, 1, 6, file) != 6) code[0] = 0;
+    std::fclose(file);
+  }
+  if (!std::strcmp(code, region().code)) return {};
+  for (const Region& r : kRegions)
+    if (!std::strcmp(code, r.code))
+      return std::string("This is the ") + r.name + " version of the game: start " + r.program + " instead. This program is for the " + region().name + " one.";
+  return "This is not a disc image of F-Zero GX.";
+}
+
 fs::path here() {
   const char* const folder = SDL_GetBasePath();
   return folder ? folder : ".";
@@ -84,10 +108,10 @@ void find_game_files(int argc, char** argv) {
   const fs::path home = data ? data : ".";
   SDL_free(data);
   const char* named = std::getenv("FZGX_DISC");
-  const fs::path folder = named ? fs::path(named) : fs::is_directory("disc") ? fs::path("disc") : home / "disc";
+  const fs::path folder = named ? fs::path(named) : fs::is_directory(region().folder) ? fs::path(region().folder) : home / region().folder;
   std::string image = argc > 1 && argv[1][0] != '-' ? argv[1] : "";
   if (image.empty() && !is_game(folder)) image = ask();
-  if (image.empty() && !is_game(folder)) give_up("No game files. Start it with your disc image: fzgx path/to/game.iso");
+  if (image.empty() && !is_game(folder)) give_up("No game files. Start it with your disc image: " + std::string(region().program) + " path/to/game.iso");
   if (!image.empty() && !is_game(folder)) {
     if (!fs::exists(image)) give_up(image + " does not exist");
     fs::path plain = image;
@@ -100,6 +124,10 @@ void find_game_files(int argc, char** argv) {
       unpack(image, unpacked);
       plain = unpacked;
     }
+    if (const std::string wrong = wrong_disc(plain); !wrong.empty()) {
+      if (packed) fs::remove(unpacked);
+      give_up(wrong);
+    }
     std::printf("Preparing the game's files, once\n");
     const std::string program = python(), script = tool().string(), from = plain.string(), to = fresh.string();
     const char* command[] = {program.c_str(), script.c_str(), from.c_str(), to.c_str(), nullptr};
@@ -109,7 +137,7 @@ void find_game_files(int argc, char** argv) {
       SDL_DestroyProcess(child);
     }
     if (packed) fs::remove(unpacked);
-    if (result != 0) give_up("The game's files could not be prepared. It needs the USA disc (GFZE01), 2 GB of space and Python 3; the terminal says more.");
+    if (result != 0) give_up("The game's files could not be prepared. It needs 2 GB of space and Python 3; the terminal says more.");
     fs::rename(fresh, folder);
   }
   set_variable("FZGX_DISC", folder.string());
