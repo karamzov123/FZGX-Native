@@ -6,12 +6,15 @@
 #include <algorithm>
 #include <aurora/gfx.h>
 #include <aurora/imgui.h>
+#include <dolphin/gx.h>
+#include <aurora/texture.hpp>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <dolphin/gx/GXAurora.h>
 #include <dolphin/vi.h>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -27,7 +30,7 @@ struct Setting {
   bool restart;                 // counts from the next start on
   std::vector<Choice> choices;
 };
-enum { FULLSCREEN, SHAPE, SCALE, RATE, VSYNC, EDGES, ANISOTROPY, FILTER, VOLUME, SHOW_FPS, UNLOCK, COUNT };
+enum { FULLSCREEN, SHAPE, SCALE, RATE, VSYNC, EDGES, ANISOTROPY, FILTER, VOLUME, SHOW_FPS, TEXTURES, UNLOCK, COUNT };
 enum { SHAPE_WINDOW, SHAPE_4_3, SHAPE_16_9 };
 
 Setting s_all[COUNT] = {
@@ -41,9 +44,11 @@ Setting s_all[COUNT] = {
     {"filter", "Screen filter", 0, false, {{"None", SAMPLER_BILINEAR}, {"Area scaling", SAMPLER_AREA}, {"Scanlines", SAMPLER_SCANLINES}, {"CRT", SAMPLER_CRT}}},
     {"volume", "Volume", 10, false, {{"0%", 0}, {"10%", 10}, {"20%", 20}, {"30%", 30}, {"40%", 40}, {"50%", 50}, {"60%", 60}, {"70%", 70}, {"80%", 80}, {"90%", 90}, {"100%", 100}}},
     {"show_fps", "Show the frame rate", 0, false, {{"Off", 0}, {"On", 1}}},
+    {"textures", "Texture pack", 1, false, {{"Off", 0}, {"On", 1}}},
     {"unlock", "Open everything", 0, false, {{"Off", 0}, {"On", 1}}},
 };
 std::string s_file;             // empty: do not save
+std::string s_pack;             // the folder of the texture pack
 bool s_open, s_wait_release, s_started;
 int s_row;                      // the chosen one
 bool s_controls;                // the page of the buttons; its last row leads back
@@ -155,6 +160,9 @@ void load(AuroraConfig& config) {
   config.vsync = value(VSYNC);
   config.maxTextureAnisotropy = value(ANISOTROPY);
   config.startFullscreen = value(FULLSCREEN);
+  // FZGX_DUMP_TEXTURES=1 writes the game's textures to texture_dumps in the folder of the settings, with the names a pack has to use.
+  config.allowTextureDumps = std::getenv("FZGX_DUMP_TEXTURES") != nullptr;
+  if (char* folder = SDL_GetPrefPath(nullptr, "fzgx")) s_pack = std::string(folder) + "textures", SDL_free(folder);
   config.imGuiInitCallback = init_font;
 }
 
@@ -169,6 +177,14 @@ void apply() {
   aurora_set_resampler(AuroraSampler(value(FILTER)));
   port_sound_volume(value(VOLUME) / 100.f);
   if (aurora_get_window() && VIGetWindowFullscreen() != bool(value(FULLSCREEN))) VISetWindowFullscreen(value(FULLSCREEN));
+  static int pack = 0;
+  static aurora::texture::ReplacementGroup textures;
+  if (pack != value(TEXTURES)) {
+    pack = value(TEXTURES);
+    std::error_code none;
+    if (!pack) aurora::texture::unregister_replacements(textures), textures = {};
+    else if (std::filesystem::is_directory(s_pack, none)) textures = aurora::texture::load_replacement_directory(s_pack);
+  }
   static int vsync = -1;
   if (vsync != value(VSYNC)) aurora_enable_vsync(vsync = value(VSYNC));
 }

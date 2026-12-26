@@ -41,6 +41,7 @@ F1, or Z and Start together on a controller, opens the menu. F11 or Alt+Enter: f
 | Antialiasing | Draws at least four times the window's pixels |
 | Screen filter | Area scaling, scanlines, CRT |
 | Volume | |
+| Texture pack | Uses the pictures in `~/.local/share/fzgx/textures`: `.png` or `.dds` files with the names Dolphin's packs have. Started with `FZGX_DUMP_TEXTURES=1`, the game writes its own ones to `texture_dumps` beside it |
 | Open everything | Every cup, course, machine, part, tune and Story chapter can be chosen. The save is not changed |
 | Buttons and sticks | New buttons or keys for each player, dead zone of the sticks, strength of the rumble |
 
