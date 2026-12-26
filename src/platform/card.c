@@ -92,7 +92,7 @@ static void turn_save(u8 *save, BOOL console) {
     turn_each(save + 0x50, 12, "4h5w");
     turn(save + 0x1A0, "h");
     turn(save + 0x5520, "h");
-    turn_each(turn(save + 0x55C2, "w10x"), 4, "2h28x");
+    turn_each(turn(save + 0x55C2, "w4x3h"), 4, "2h28x");
     scramble(progress, key);
     p = turn(progress, "6d24x3dw");
     for (i = 0; i < 3; i++) p = turn_each(turn(p, "4h"), 10, "2xh");
@@ -163,13 +163,50 @@ static void turn_contents(u8 *file, u32 size, BOOL console) {
     /* 4, emblems, are pixels */
 }
 
-/* The save has settings the game looks things up by without a check: which camera, which button for the view, which language.
- * One of them out of range is no reason to lose the save, so it goes back to its default. In the host's order. */
+/* The player's name: at most eight characters, of one or two bytes. The game copies it into 19 bytes, two for each. */
+static void mend_name(char *name, u32 size) {
+    u32 at = 0;
+    int count;
+    for (count = 0; count < 8 && name[at]; count++) {
+        u8 c = name[at];
+        BOOL two = c >= 0x80 && !(VERSION == VERSION_PAL && c >= 0xA0);
+        if (two && !name[at + 1]) break;
+        at += two ? 2 : 1;
+    }
+    memset(name + at, 0, size - at);
+}
+
+/* What was chosen last. It is at an odd halfword. */
+static void mend_race_select(u8 *settings) {
+    SaveRaceSelect last;
+    s16 cup[3];         /* the cup, the race in it and its course, as in RaceSelect */
+    int i;
+    memcpy(&last, settings, sizeof last);
+    memcpy(cup, last.cup, sizeof cup);
+    if (cup[0] < 0 || cup[0] > 8 || cup[1] < 0 || cup[1] > 5 || cup[2] < 0 || cup[2] > 50) cup[0] = 1, cup[1] = 0, cup[2] = 1;
+    memcpy(last.cup, cup, sizeof cup);
+    for (i = 0; i < 4; i++) {
+        if (last.balance[i] > 100) last.balance[i] = 50;
+        if (last.players[i].car < -1 || last.players[i].car >= CAR_PLAYER_MADE + 4) last.players[i].car = -1;
+        if (!last.players[i].color_bit) last.players[i].color_bit = 1;
+    }
+    memcpy(settings, &last, sizeof last);
+}
+
+/* The game uses these settings without a check, to look things up and to divide. One of them out of range is no reason to
+ * lose the save, so it goes back to its default. In the host's order. */
 static void mend_save(SaveData *save) {
     GameProgress *progress = (GameProgress *)save->scrambled;
     u32 key = progress->scramble_key;
     int i;
     for (i = 0; i < 4 * 3; i++) save->pad_cfg[i / 3][i % 3].axis_bindings[3] &= 0x83FF;     /* ten buttons, and "none" */
+    for (i = 0; i < 4; i++) {
+        StickRange *stick = &save->cal_stick_dead[i], *most = &save->cal_wheel_max[i], *dead = &save->cal_wheel_dead[i];
+        if (stick->x >= 100 || stick->y >= 100) stick->x = stick->y = 8;
+        if (most->x > 127 || most->y > 127 || dead->x >= most->x || dead->y >= most->y) most->x = most->y = 0x78, dead->x = dead->y = 6;
+    }
+    mend_name(save->name, sizeof save->name);
+    mend_race_select(save->race_settings);
     scramble(save->scrambled, key);
     if (progress->extra.view_preset > 5) progress->extra.view_preset = 1;
     if (progress->extra.language > LANGUAGE_ITALIAN) progress->extra.language = LANGUAGE_ENGLISH;
