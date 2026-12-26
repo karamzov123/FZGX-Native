@@ -21,6 +21,8 @@
 #define GXGetCPUFifo port_GXGetCPUFifo
 #define GXGetGPFifo port_GXGetGPFifo
 #define GXGetGPStatus port_GXGetGPStatus
+/* pictures between the game's own (smooth.cpp) */
+#define GXLoadPosMtxImm port_GXLoadPosMtxImm
 /* 12-byte controller states */
 #define PADRead port_PADRead
 #define PADClamp port_PADClamp

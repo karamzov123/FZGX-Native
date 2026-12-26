@@ -18,6 +18,7 @@
 void OSInit(void);
 void game_main_init(void);
 void main_rel_prolog(void);
+void port_smooth_effects(void);
 extern s32 main_language;
 extern u8 boot_picture_image[0x8C000];
 extern u8 game_race_mode;
@@ -40,6 +41,7 @@ void port_run_game(void) {
     main_language = LANGUAGE_ENGLISH;    /* as main() in game_main.c */
     game_main_init();
     main_rel_prolog();
+    port_smooth_effects();
 }
 
 /* Replaces the function of _prolog.c, which turns the table around in place; import_disc.py has done that already, for a table at
@@ -189,3 +191,6 @@ int port_is_diamond_cup_open(void) { return game_progress_is_diamond_cup_unlocke
 s32 port_is_ax_cup_open(s32 grand_prix) { return game_progress_is_ax_cup_unlocked(grand_prix) || port_everything_open(); }
 s32 port_is_ending_movie_open(u32 car) { return game_progress_is_ending_movie_unlocked(car) || (port_everything_open() && car < 41); }
 u16 port_missing_chapters(void) { return port_everything_open() ? 0xFFC0 & ~game_progress.story[0].chapters_owned : 0; }
+
+#include "rel/main_rel/effect_api.h"
+s32 port_effect_type(const EffectObject *effect) { return effect->type; }

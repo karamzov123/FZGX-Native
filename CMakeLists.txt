@@ -91,7 +91,15 @@ set_source_files_properties(${FZGX}/src/rel/main_rel/load.c PROPERTIES COMPILE_O
 # the shape of the picture (settings.cpp)
 set(SCREEN_PREFIX "-include;${CMAKE_SOURCE_DIR}/src/platform/screen_prefix.h")
 set_source_files_properties(${FZGX}/src/rel/main_rel/prog.c ${FZGX}/src/rel/main_rel/prog_b.c PROPERTIES COMPILE_OPTIONS "-DSCREEN_OWN_VERSIONS;${SCREEN_PREFIX}")
-set_source_files_properties(${FZGX}/src/rel/main_rel/sprite.c ${FZGX}/src/rel/main_rel/font.c PROPERTIES COMPILE_OPTIONS "${SCREEN_PREFIX}")
+# vertices that the game computes itself (smooth.cpp)
+set(SMOOTH_PREFIX "-include;${CMAKE_SOURCE_DIR}/src/platform/smooth_prefix.h")
+set_source_files_properties(${FZGX}/src/rel/main_rel/sprite.c PROPERTIES COMPILE_OPTIONS "${SCREEN_PREFIX};-DSMOOTH_SCREEN=sprite_packet;${SMOOTH_PREFIX}")
+set_source_files_properties(${FZGX}/src/rel/main_rel/font.c PROPERTIES COMPILE_OPTIONS "${SCREEN_PREFIX};-DSMOOTH_SCREEN=sprite;${SMOOTH_PREFIX}")
+foreach(_f avline background_d bg_aur bg_cas_d spline_b)
+  set_source_files_properties(${FZGX}/src/rel/main_rel/${_f}.c PROPERTIES COMPILE_OPTIONS "-DSMOOTH_WORLD;${SMOOTH_PREFIX}")
+endforeach()
+set_source_files_properties(${FZGX}/src/rel/main_rel/effect.c PROPERTIES COMPILE_OPTIONS "-DSMOOTH_EFFECTS;${SMOOTH_PREFIX}")
+set_source_files_properties(${FZGX}/src/rel/main_rel/ptclput.c PROPERTIES COMPILE_OPTIONS "-DSMOOTH_COLLECTED;${SMOOTH_PREFIX}")
 
 # "Open everything" in the settings
 set(UNLOCK_PREFIX "-include;${CMAKE_SOURCE_DIR}/src/platform/unlock_prefix.h")

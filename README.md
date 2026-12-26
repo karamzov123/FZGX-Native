@@ -46,7 +46,7 @@ F1, or Z and Start together on a controller, opens the menu. F11 or Alt+Enter: f
 |---|---|
 | Picture shape | Fills the window by default, also on very wide screens. 16:9 is the game's own wide mode; other wide shapes show more or less at the sides |
 | Resolution | The window's, or 1 to 6 times the console's |
-| Frame rate | 30 to 240, or the display's. The game itself always runs at 60 steps a second; above that, pictures in between are drawn. Those come up to 1/60 second later, and sparks, smoke and the 2D parts still move at 60. With vertical sync on, the display's rate is the limit. When the graphics card cannot keep up, they are left out so that the game does not slow down |
+| Frame rate | 30 to 240, or the display's. The game itself always runs at 60 steps a second; above that, pictures in between are drawn. Those come up to 1/60 second later. With vertical sync on, the display's rate is the limit. When the graphics card cannot keep up, they are left out so that the game does not slow down |
 | Antialiasing | Draws at least four times the window's pixels |
 | Screen filter | Area scaling, scanlines, CRT |
 | Volume | |
@@ -74,6 +74,8 @@ Any controller SDL knows, or the keyboard as controller 1:
 | Enter | Start | Pause |
 
 ## Saves
+
+On Windows, everything that is in `~/.local/share/fzgx` here is in `%APPDATA%\fzgx`.
 
 `~/.local/share/fzgx/card_a` is the memory card in slot A: one `.gci` file per save, in the console's own format, as in Dolphin's GCI folders.
 A folder `card_b` next to it is a card in slot B. `FZGX_SAVES` names another place for both.

@@ -1,6 +1,6 @@
 // The game moves in steps of 1/60 s. For more pictures than that, a frame's commands are recorded and drawn again with other
-// position matrices: each is mixed from the object's matrix now and one frame ago. So pictures are one frame late, and vertices
-// that the game computes itself (sparks, smoke) and the 2D parts still move 60 times a second.
+// position matrices: each is mixed from the object's matrix now and one frame ago. So pictures are one frame late. Vertices that the
+// game computes itself (sparks, lines, the 2D parts) are mixed one by one (smooth_prefix.h).
 //
 // The console's commands do not say which object a matrix belongs to. It is known here by the code that loads the matrix and the
 // display list drawn with it; among equal ones, the one that was closest in the world is taken.
@@ -52,7 +52,7 @@ double s_start;                         // of this frame's period, ns
 struct View { Matrix from; uint32_t before; bool cut; };      // cut: against that view of the last frame, asked last
 std::vector<View> s_views, s_views_before;
 Matrix s_view;
-long s_seen, s_matched;
+long s_seen, s_matched, s_seen_items, s_matched_items;
 
 double now_ns() {
   return double(host_ns());
@@ -125,7 +125,96 @@ void mix(const Loaded& l, double part, float* out) {
   for (int i = 0; i < 12; ++i) out[i] = l.spins && i % 4 != 3 ? l.now.m[i] : l.before.m[i] + (l.now.m[i] - l.before.m[i]) * p;
 }
 
-void write(const float* m, u32 id, u64 caller) {
+// ---- things made of vertices that the game computes: one quad, one line or one strip each ----
+constexpr float kFarthestLoose = 6;     // meters in 1/60 s, of a thing nobody knows more about
+constexpr float kFarthestPixels = 48;
+constexpr float kSmallStep = 4;         // pixels
+struct Item {
+  uint32_t first, count;                // in s_points
+  float at[3];                          // its middle: in the world, or on the screen
+  uint32_t order, view, before;         // before: its first vertex in s_points_before
+  bool moves, taken;                    // taken: something of the next frame is this one
+  float step[2];                        // on the screen, since the last frame
+};
+struct Point { float v[3]; uint64_t position; };
+std::vector<Item> s_items, s_items_before;
+std::vector<Point> s_points, s_points_before;
+std::unordered_map<uint64_t, Group> s_item_groups;
+struct { uint32_t size, left, kind; uint64_t key; bool strict, take; } s_batch;
+uint64_t s_thing;                       // whose vertices come next, when it is known
+
+void finish_item() {
+  Item item{uint32_t(s_points.size() - s_batch.size), s_batch.size, {}, 0, 0, 0, false, false, {}};
+  Point* points = &s_points[item.first];
+  const bool screen = s_batch.kind == 1;
+  float middle[3] = {};
+  for (uint32_t i = 0; i < item.count; ++i)
+    for (int k = 0; k < 3; ++k) middle[k] += points[i].v[k] / item.count;
+  if (!screen) {
+    // Its matrix is the camera's, then this is in the world already, or none.
+    follow_view();
+    item.view = uint32_t(s_views.size() - 1);
+    const float* v = s_views.back().from.m;
+    const bool done = !s_now.empty() && !std::memcmp(s_now.back().now.m, s_view.m, sizeof s_view);
+    for (int k = 0; k < 3; ++k) item.at[k] = done ? middle[k] : v[k * 4] * middle[0] + v[k * 4 + 1] * middle[1] + v[k * 4 + 2] * middle[2] + v[k * 4 + 3];
+  } else {
+    std::memcpy(item.at, middle, sizeof middle);
+  }
+  Group& group = s_item_groups[s_batch.key];
+  item.order = uint32_t(group.now.size());
+  group.now.push_back(uint32_t(s_items.size()));
+  const float farthest = screen ? kFarthestPixels : s_thing ? kFarthest : kFarthestLoose;
+  float best = farthest * farthest;
+  Item* found = nullptr;
+  const auto consider = [&](uint32_t i) {
+    Item& b = s_items_before[i];
+    const float d = distance(item.at, b.at);
+    if (!b.taken && b.count == item.count && d < best) best = d, found = &b;
+  };
+  if (item.order < group.before.size()) consider(group.before[item.order]);
+  if (!s_batch.strict && (!found || best > 1e-4f)) {
+    const size_t from = item.order > 32 ? item.order - 32 : 0, to = std::min<size_t>(group.before.size(), item.order + 32);
+    for (size_t i = from; i < to; ++i) consider(group.before[i]);
+  }
+  if (found && screen) {
+    // A figure that appears beside an equal one did not come from there: things start slowly, or go on as they went.
+    const float x = item.at[0] - found->at[0], y = item.at[1] - found->at[1], size = std::hypot(x, y);
+    item.step[0] = x, item.step[1] = y;
+    if (size > kSmallStep && std::hypot(x - found->step[0], y - found->step[1]) > kSmallStep + size * 0.3f) found = nullptr;
+  }
+  if (found) found->taken = true;
+  item.moves = found && (screen || !is_cut(item.view, found->view));
+  if (item.moves) {
+    item.before = found->first;
+    for (uint32_t i = 0; i < item.count; ++i) {
+      float mixed[3];
+      for (int k = 0; k < 3; ++k) mixed[k] = std::lerp(s_points_before[item.before + i].v[k], points[i].v[k], float(s_parts[0]));
+      fifo::patch_f32(points[i].position, mixed, 3);
+    }
+  }
+  s_items.push_back(item);
+}
+
+void begin_items(u32 primitive, u32 count, u32 kind, u32 key, u64 caller) {
+  const uint32_t size = primitive == 0x80 ? 4 : primitive == 0xA8 ? 2 : primitive == 0xB0 ? count : 0;     // quads, lines, a line strip
+  s_batch.take = s_on && size && !fifo::in_display_list();
+  if (!s_batch.take) return;
+  // Without a name, the order tells the lines of a long list and the strips of one effect apart, not the place.
+  s_batch = {size, size, kind, (caller * 64 + size) ^ (uint64_t(key) + s_thing * 0x10001) * 0x9E3779B97F4A7C15ull, s_thing != 0 || (size == 2 && count > 2), true};
+}
+
+void add_vertex(const float (&v)[3]) {
+  if (s_batch.take) {
+    s_points.push_back({{v[0], v[1], v[2]}, fifo::position()});
+  }
+  for (const float f : v) fifo::write_f32(f);
+  if (s_batch.take && --s_batch.left == 0) {
+    finish_item();
+    s_batch.left = s_batch.size;
+  }
+}
+
+void write(const float* m, u32 id, u64 caller, bool normals = true) {
   fifo::write_u8(0x10);
   fifo::write_u32(0xB0000 | (id * 12));
   Loaded l{};
@@ -149,6 +238,7 @@ void write(const float* m, u32 id, u64 caller) {
   float mixed[12];
   if (l.moves) mix(l, s_parts[0], mixed), m = mixed;
   for (int i = 0; i < 12; ++i) fifo::write_f32(m[i]);
+  if (!normals) return;
   if (l.moves) m = s_now.back().now.m;
   fifo::write_u8(0x10);
   fifo::write_u32(0x80400 + id * 9);
@@ -193,6 +283,16 @@ void begin_frame() {
   }
   if (!on || !s_had_frame) s_groups.clear(), s_before.clear();
   s_waiting = 0;
+  std::swap(s_items, s_items_before);
+  std::swap(s_points, s_points_before);
+  s_items.clear(), s_points.clear();
+  for (auto it = s_item_groups.begin(); it != s_item_groups.end();) {
+    std::swap(it->second.before, it->second.now);
+    it->second.now.clear();
+    it = it->second.before.empty() ? s_item_groups.erase(it) : std::next(it);
+  }
+  if (!on || !s_had_frame) s_item_groups.clear(), s_items_before.clear();
+  s_batch.take = false;
   std::swap(s_views, s_views_before);
   s_views.clear();
 }
@@ -227,11 +327,12 @@ int end_frame() {
   static int frames;
   static double since = now_ns();
   if (trace && ++frames == 300) {
-    std::fprintf(stderr, "smooth: %.1f frames and %.0f pictures a second, %ld of %ld matrices matched\n", frames * 1e9 / (now_ns() - since),
-                 aurora_get_fps(), s_matched, s_seen);
-    frames = 0, since = now_ns(), s_seen = s_matched = 0;
+    std::fprintf(stderr, "smooth: %.1f frames and %.0f pictures a second, %ld of %ld matrices and %ld of %ld loose things matched\n", frames * 1e9 / (now_ns() - since),
+                 aurora_get_fps(), s_matched, s_seen, s_matched_items, s_seen_items);
+    frames = 0, since = now_ns(), s_seen = s_matched = s_seen_items = s_matched_items = 0;
   }
   if (s_on) {
+    for (const Item& item : s_items) ++s_seen_items, s_matched_items += item.moves;
     fifo::drain();
     s_had_frame = true;
   }
@@ -250,6 +351,14 @@ bool draw_again(int picture) {
   float mixed[12];
   for (const Loaded& l : s_now)
     if (l.moves) mix(l, s_parts[picture], mixed), fifo::patch_recorded_f32(l.position, mixed, 12);
+  for (const Item& item : s_items) {
+    if (!item.moves) continue;
+    for (uint32_t i = 0; i < item.count; ++i) {
+      const Point& p = s_points[item.first + i];
+      for (int k = 0; k < 3; ++k) mixed[k] = std::lerp(s_points_before[item.before + i].v[k], p.v[k], float(s_parts[picture]));
+      fifo::patch_recorded_f32(p.position, mixed, 3);
+    }
+  }
   fifo::replay_recorded();
   return true;
 }
@@ -258,4 +367,35 @@ bool draw_again(int picture) {
 extern "C" {
 void gxutil_load_pos_nrm_mtx(const float* matrix, s32 id) { smooth::write(matrix, u32(id), u64(__builtin_return_address(0))); }
 void gxutil_load_pos_nrm_mtxA() { smooth::write(port_matrix_a(), 0, u64(__builtin_return_address(0))); }
+void port_GXLoadPosMtxImm(const float* matrix, u32 id) { smooth::write(matrix, id / 3, u64(__builtin_return_address(0)), false); }
+
+void port_smooth_begin(u32 primitive, u32 count, u32 kind, u32 key) { smooth::begin_items(primitive, count, kind, key, kind); }
+void port_smooth_vertex(f32 x, f32 y, f32 z) { smooth::add_vertex({x, y, z}); }
+
+// Which effect is drawn: its draw functions are called through this one.
+struct EffectObject;
+typedef void (*EffectHandler)(EffectObject*);
+extern EffectHandler effect_draw_funcs[69];
+extern u16 ptclput_pair_count, ptclput_entry_count;
+s32 port_effect_type(const EffectObject* effect);
+static EffectHandler s_draw_effect[69];
+static uint64_t s_quad_owner[256], s_sprite_owner[256];
+static void draw_effect(EffectObject* effect) {
+  smooth::s_thing = uintptr_t(effect);
+  s_draw_effect[port_effect_type(effect)](effect);
+  smooth::s_thing = 0;
+}
+void port_smooth_effects() {
+  for (int i = 0; i < 69; ++i) s_draw_effect[i] = effect_draw_funcs[i], effect_draw_funcs[i] = draw_effect;
+}
+s32 port_smooth_quad_added(s32 added) {
+  if (added) s_quad_owner[ptclput_pair_count - 1] = smooth::s_thing;
+  return added;
+}
+s32 port_smooth_sprite_added(s32 added) {
+  if (added) s_sprite_owner[ptclput_entry_count - 1] = smooth::s_thing;
+  return added;
+}
+void port_smooth_quad(s32 index) { smooth::s_thing = index < 0 ? 0 : s_quad_owner[index]; }
+void port_smooth_sprite(s32 index) { smooth::s_thing = index < 0 ? 0 : s_sprite_owner[index]; }
 }
