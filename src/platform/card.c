@@ -188,7 +188,8 @@ static void mend_race_select(u8 *settings) {
     for (i = 0; i < 4; i++) {
         if (last.balance[i] > 100) last.balance[i] = 50;
         if (last.players[i].car < -1 || last.players[i].car >= CAR_PLAYER_MADE + 4) last.players[i].car = -1;
-        if (!last.players[i].color_bit) last.players[i].color_bit = 1;
+        if (last.players[i].color_bit != 1 && last.players[i].color_bit != 2 && last.players[i].color_bit != 4 && last.players[i].color_bit != 8)
+            last.players[i].color_bit = 1;
     }
     memcpy(settings, &last, sizeof last);
 }
