@@ -312,14 +312,20 @@ u32 VIGetRetraceCount(void) {
     return retraces;
 }
 void port_test_frame(void);      /* game.c */
-int port_is_loading(void);
+/* As load_is_busy and som_is_thread_running say it. Those also look after the disc, with a callback that is not there yet at the start. */
+extern s32 load_queue_read_index, load_queue_write_index;
+extern struct { OSThread thread; } som_thread;
+static int is_loading(void) {
+    const Thread *unpacker = find(&som_thread.thread);
+    return load_queue_read_index != load_queue_write_index || (unpacker && unpacker->state != DONE);
+}
 void VIWaitForRetrace(void) {
     if (in_callback) return;
     if (current == threads) {
         port_test_frame();
         /* Its loops for loading read one piece between two retraces. That is as fast as the console's disc, and here seconds of waiting. */
         static unsigned read;           /* the unpacker (som.c) has its piece already when it waits */
-        only_loading = !port_show_frame() && (port_is_loading() || read != finished_end);
+        only_loading = !port_show_frame() && (is_loading() || read != finished_end);
         read = finished_end;
     }
     current->state = RETRACE;

@@ -29,8 +29,6 @@ extern s16 game_submode;
 extern s32 game_submode_timer;
 int load_is_busy(void);
 int ghost_is_loading(void);
-s32 som_is_thread_running(void);
-int port_is_loading(void) { return load_is_busy() || som_is_thread_running(); }
 void game_init_race_state(void *setup, u8 lap_count, u8 time_limit_laps, u8 course_or_cup, u8 next_game_mode, u8 racers, u32 flags);
 void game_set_player_entrants(u8 count, MachineEntrant *src);
 void game_set_demo_player_car_count(u8 value);
