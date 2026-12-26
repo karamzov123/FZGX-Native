@@ -231,13 +231,16 @@ static void sound_frames(void) {
         if (last && ms > 25) fprintf(stderr, "sound waited %d ms before frame %u\n", (int)ms, retraces);
         last = at;
     }
+    static u64 delivered;
     int missing = port_sound_missing();
-    if (missing >= 0) for (; missing > 0; missing -= 5) port_sound_frame();
+    /* The game may be waiting for the interrupt of the next step: a device that takes nothing must not stop it. */
+    if (missing > 0 || host_ticks() - delivered > TICKS_PER_SECOND / 10) delivered = host_ticks();
+    else if (missing == 0) return;
+    if (missing >= 0) for (missing = missing ? missing : 5; missing > 0; missing -= 5) port_sound_frame();
     else for (first = first ? first : now(); done * 5 * (TICKS_PER_SECOND / 1000) < now() - first; done++) port_sound_frame();
 }
 
-/* The game waits for the sound interrupt in a loop that only looks at the clock, and restarts its sound system when
- * nothing comes for 100 ms. */
+/* The game waits for the sound interrupt in a loop that only looks at the clock. */
 OSTick OSGetTick(void) {
     OSTick tick = (OSTick)OSGetTime();
     if (interrupts && !in_callback) {
