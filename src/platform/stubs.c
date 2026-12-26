@@ -2,15 +2,7 @@
  * No prototypes on purpose: the callers' headers have them, and only the results matter. */
 #include "types.h"
 
-/* Memory cards: none inserted (CARD_RESULT_NOCARD) until milestone 5. */
-#define NO_CARD(name) s32 name(void) { return -3; }
-NO_CARD(CARDCheck) NO_CARD(CARDCheckAsync) NO_CARD(CARDClose) NO_CARD(CARDCreateAsync) NO_CARD(CARDDelete) NO_CARD(CARDDeleteAsync)
-NO_CARD(CARDFastDeleteAsync) NO_CARD(CARDFormatAsync) NO_CARD(CARDFreeBlocks) NO_CARD(CARDGetResultCode) NO_CARD(CARDGetSerialNo)
-NO_CARD(CARDGetStatus) NO_CARD(CARDMount) NO_CARD(CARDMountAsync) NO_CARD(CARDOpen) NO_CARD(CARDProbeEx) NO_CARD(CARDReadAsync)
-NO_CARD(CARDRename) NO_CARD(CARDRenameAsync) NO_CARD(CARDSetAttributesAsync) NO_CARD(CARDSetStatusAsync) NO_CARD(CARDUnmount)
-NO_CARD(CARDWriteAsync) NO_CARD(CARDSetDiskID)
-s32 CARDGetXferredBytes(void) { return 0; }
-void CARDInit(void) {}
+/* What the card library keeps besides its files (card.c). */
 static u8 disk_id[0x20] = "GFZE8P";
 void *CARDGetDiskID(s32 card) { return disk_id; }
 u16 __CARDGetFontEncode(void) { return 0; }

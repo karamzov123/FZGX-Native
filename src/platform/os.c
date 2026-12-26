@@ -13,8 +13,6 @@
 #include <time.h>
 #include <ucontext.h>
 
-#define BUS_CLOCK 162000000
-#define TICKS_PER_SECOND (BUS_CLOCK / 4)
 #define TICKS_PER_RETRACE (TICKS_PER_SECOND * 1001ll / 60000)
 #define THREADS 16
 #define STACK_SIZE 0x100000

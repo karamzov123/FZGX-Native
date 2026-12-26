@@ -7,6 +7,8 @@
 #include "dolphin/os.h"
 #include "dolphin/vi.h"
 
+#define BUS_CLOCK 162000000
+#define TICKS_PER_SECOND (BUS_CLOCK / 4)
 void port_poll(void);                       /* runs the callbacks of finished work */
 void port_finish(void (*call)(void *, s32), void *argument, s32 result);
 void port_next_retrace(void);
