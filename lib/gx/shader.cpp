@@ -1041,6 +1041,11 @@ std::string build_shader_source(const ShaderConfig& config, DstAlphaMode dstAlph
         "\n    let clip_base = select(clip_a, clip_b, use_b);"
         "\n    out.pos = vec4f(clip_base.xy + offset_ndc * clip_base.w, clip_base.zw);";
   }
+  // The hardware does not clip what lies past a depth plane by a rounding error only.
+  vtxXfrAttrsPre +=
+      "\n    let depth_slack = abs(out.pos.w) * 0.000001;"
+      "\n    if (out.pos.z > out.pos.w && out.pos.z <= out.pos.w + depth_slack) { out.pos.z = out.pos.w; }"
+      "\n    if (out.pos.z < 0.0 && out.pos.z >= -depth_slack) { out.pos.z = 0.0; }";
   vtxXfrAttrsPre += fmt::format(
       "\n    let nrm_tmp = vec4f({}, 0.0) * ubuf.nrm_mtx[in_pnmtxidx];"
       "\n    let mv_nrm = select(nrm_tmp, normalize(nrm_tmp), dot(nrm_tmp, nrm_tmp) > 1e-10);",
