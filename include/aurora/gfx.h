@@ -32,6 +32,8 @@ const AuroraStats* aurora_get_stats();
 float aurora_get_fps();
 
 void aurora_enable_vsync(bool enabled);
+/** The frames that end while this is off are rendered but not shown. */
+void aurora_enable_present(bool enabled);
 
 #ifdef __cplusplus
 }

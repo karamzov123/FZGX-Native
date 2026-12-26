@@ -8,6 +8,7 @@
 #include <cstring>
 #include <limits>
 #include <mutex>
+#include <vector>
 
 #include <tracy/Tracy.hpp>
 
@@ -36,6 +37,9 @@ std::mutex sBufferMutex;
 std::atomic<uint32_t> sWorkerWake{0};
 thread::Thread sWorkerThread;
 std::atomic<DrawDoneCallback> sDrawDoneCallback{nullptr};
+bool sRecording = false;
+std::vector<uint8_t> sRecorded;
+uint64_t sRecordedFrom = 0;
 
 void dispatch_draw_done() noexcept {
   if (const auto callback = sDrawDoneCallback.load(std::memory_order_acquire); callback != nullptr) {
@@ -60,6 +64,9 @@ void process_to(uint64_t target, std::memory_order order) noexcept {
       const auto start = static_cast<uint32_t>(processed - sStreamBase);
       const auto size = static_cast<uint32_t>(target - processed);
       result = process(detail::sBufferData + start, size);
+      if (sRecording) {
+        sRecorded.insert(sRecorded.end(), detail::sBufferData + start, detail::sBufferData + start + result.bytesProcessed);
+      }
     }
     AURORA_ASSERT(result.bytesProcessed > 0 && result.bytesProcessed <= target - processed,
                   "FIFO processor made invalid progress: processed {} of {} remaining bytes", result.bytesProcessed,
@@ -267,6 +274,42 @@ void drain() {
     detail::sBufferSize = 0;
   }
   sPendingDraws = 0;
+}
+
+void set_recording(bool on) {
+  sRecording = on;
+  sRecorded.clear();
+  sRecordedFrom = position();
+}
+
+uint64_t position() noexcept { return sStreamBase + detail::sBufferSize; }
+
+bool patch_f32(uint64_t position, const float* values, uint32_t count) noexcept {
+  if (position < sPublished.load(std::memory_order_relaxed) || position < sStreamBase ||
+      position + count * 4 > sStreamBase + detail::sBufferSize) {
+    return false;
+  }
+  for (uint32_t i = 0; i < count; ++i) {
+    const auto out = bswap(values[i]);
+    std::memcpy(detail::sBufferData + (position - sStreamBase) + i * 4, &out, sizeof(out));
+  }
+  return true;
+}
+
+void patch_recorded_f32(uint64_t position, const float* values, uint32_t count) noexcept {
+  if (position < sRecordedFrom || position + count * 4 > sRecordedFrom + sRecorded.size()) {
+    return;
+  }
+  for (uint32_t i = 0; i < count; ++i) {
+    const auto out = bswap(values[i]);
+    std::memcpy(sRecorded.data() + (position - sRecordedFrom) + i * 4, &out, sizeof(out));
+  }
+}
+
+void replay_recorded() {
+  for (uint32_t at = 0; at < sRecorded.size();) { // a finished draw was reported the first time
+    at += process(sRecorded.data() + at, static_cast<uint32_t>(sRecorded.size()) - at).bytesProcessed;
+  }
 }
 
 const uint8_t* get_buffer_data() { return detail::sBufferData; }

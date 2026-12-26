@@ -107,6 +107,14 @@ bool in_display_list();
 // Ensure all buffered commands have been processed.
 void drain();
 
+// Drawing a frame again with other matrices, for pictures between two frames: while recording, every processed byte is kept.
+// A position counts all bytes ever written, so it names the same word in the buffer and in the recording.
+void set_recording(bool on);
+uint64_t position() noexcept;
+bool patch_f32(uint64_t position, const float* values, uint32_t count) noexcept; // false: already processed
+void patch_recorded_f32(uint64_t position, const float* values, uint32_t count) noexcept;
+void replay_recorded();
+
 // Internal buffer inspection
 const uint8_t* get_buffer_data();
 uint32_t get_buffer_size();

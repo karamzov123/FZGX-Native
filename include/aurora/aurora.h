@@ -15,6 +15,8 @@ extern "C" {
 typedef enum {
   SAMPLER_BILINEAR,
   SAMPLER_AREA,
+  SAMPLER_SCANLINES, // 480 lines with dark gaps
+  SAMPLER_CRT,       // the same with a curved picture, a color mask and darker corners
 } AuroraSampler;
 
 typedef enum {

@@ -16,6 +16,7 @@ AuroraWindowSize g_displaySize{};
 std::optional<State> g_applied;
 float g_scale = 0.f;
 bool g_aspectFit = false;
+float g_lockedAspect = 0.f; // width / height, 0: the shape of the render mode
 
 uint32_t extent(double value) {
   return static_cast<uint32_t>(std::clamp(std::round(value), 1.0, static_cast<double>(UINT32_MAX)));
@@ -32,6 +33,14 @@ AuroraWindowSize display_size(uint32_t width, uint32_t height, float scale) {
   };
 }
 
+Vec2<uint32_t> base_size() {
+  auto base = vi::configured_fb_size();
+  std::lock_guard lock{g_configMutex};
+  if (g_lockedAspect > 0.f) {
+    base.x = extent(static_cast<double>(base.y) * g_lockedAspect);
+  }
+  return base;
+}
 } // namespace
 
 AuroraWindowSize calculate_size(AuroraWindowSize size, uint32_t baseWidth, uint32_t baseHeight,
@@ -117,15 +126,26 @@ bool set_aspect_fit(bool fit) {
   return true;
 }
 
+bool set_locked_aspect(float aspect) {
+  std::lock_guard lock{g_configMutex};
+  aspect = std::isfinite(aspect) ? std::max(0.f, aspect) : 0.f;
+  if (g_lockedAspect == aspect) {
+    return false;
+  }
+
+  g_lockedAspect = aspect;
+  return true;
+}
+
 AuroraWindowSize resolve_size(AuroraWindowSize size) {
-  const auto [baseWidth, baseHeight] = vi::configured_fb_size();
+  const auto [baseWidth, baseHeight] = base_size();
   std::lock_guard lock{g_configMutex};
   return calculate_size(size, baseWidth, baseHeight, g_scale, g_aspectFit);
 }
 
 AuroraWindowSize pending_size() {
   const auto target = present::snapshot(xfb_target(), true);
-  const auto [baseWidth, baseHeight] = vi::configured_fb_size();
+  const auto [baseWidth, baseHeight] = base_size();
   std::lock_guard lock{g_configMutex};
   auto size = target.state ? target.size : g_displaySize;
   if (!target.state) {
@@ -164,7 +184,7 @@ State capture_state() {
 
 State prepare_frame(bool commit) {
   const auto target = present::snapshot(xfb_target(), true);
-  const auto [baseWidth, baseHeight] = vi::configured_fb_size();
+  const auto [baseWidth, baseHeight] = base_size();
   AuroraWindowSize size;
   {
     std::lock_guard lock{g_configMutex};

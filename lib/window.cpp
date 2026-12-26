@@ -801,6 +801,16 @@ void set_frame_buffer_aspect_fit(bool fit) {
   notify_frame_buffer_change();
 }
 
+void set_locked_aspect(float aspect) {
+#ifdef AURORA_ENABLE_GX
+  if (gfx::efb::set_locked_aspect(aspect)) {
+    notify_frame_buffer_change();
+  }
+#else
+  (void)aspect;
+#endif
+}
+
 void set_background_input(bool value) { SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, value ? "1" : "0"); }
 
 } // namespace aurora::window

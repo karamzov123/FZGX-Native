@@ -692,10 +692,12 @@ webgpu::TextureWithSampler xfb_present_source() {
   return g_xfb.view ? g_xfb : current_frame_packet().efb.present_source();
 }
 
+static bool g_presentEnabled = true;
+
 void record_xfb_present(imgui::DrawData drawData, wgpu::BindGroup rmlBindGroup, bool rmlOverlay) {
   auto& frame = current_frame_packet();
   const auto& efb = frame.efb;
-  if (!efb.xfb.state) {
+  if (!efb.xfb.state || !g_presentEnabled) {
     return;
   }
 
@@ -707,6 +709,8 @@ void record_xfb_present(imgui::DrawData drawData, wgpu::BindGroup rmlBindGroup, 
   request.rmlOverlay = rmlOverlay;
   frame.presents.push_back(std::move(request));
 }
+
+void set_present_enabled(bool enabled) { g_presentEnabled = enabled; }
 
 RecordedFrame end_recording() {
   CHECK(g_recorder.active(), "No active recording session");

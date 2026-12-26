@@ -169,11 +169,34 @@ fn sample_area(frag_position: vec4<f32>) -> vec4<f32> {
 
 // END AREA SAMPLER REGION
 
+// How bright the beam is at this height: brighter lines are thicker, and nothing changes when a line has no 2 pixels of its own.
+fn scanlines(color: vec3<f32>, y: f32) -> vec3<f32> {
+    let from_line = abs(fract(y * 480.0) - 0.5) * 2.0;
+    let light = max(color.r, max(color.g, color.b));
+    let depth = clamp(uniforms.frame_height / 480.0 - 1.0, 0.0, 1.0) * mix(0.6, 0.25, light);
+    return color * (1.0 - depth * from_line * from_line) * (1.0 + depth * 0.33);
+}
+
+fn crt(uv: vec2<f32>, position: vec2<f32>) -> vec3<f32> {
+    let from_middle = uv * 2.0 - 1.0;
+    let bent = from_middle * (1.0 + from_middle.yx * from_middle.yx * vec2<f32>(0.02, 0.03));
+    let at = bent * 0.5 + 0.5;
+    var color = scanlines(textureSampleLevel(t, s, at, 0.0).rgb, at.y);
+    let stripe = u32(position.x) % 3u;
+    color *= vec3<f32>(select(0.86, 1.14, stripe == 0u), select(0.86, 1.14, stripe == 1u), select(0.86, 1.14, stripe == 2u));
+    color *= 1.0 - 0.18 * dot(from_middle * from_middle, from_middle * from_middle);
+    return select(vec3<f32>(0.0), color, all(abs(bent) <= vec2<f32>(1.0)));
+}
+
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     var color = textureSample(t, s, in.uv);
     if (uniforms.sampler_mode == 1u) {
         color = sample_area(in.position);
+    } else if (uniforms.sampler_mode == 2u) {
+        color = vec4(scanlines(color.rgb, in.uv.y), 1.0);
+    } else if (uniforms.sampler_mode == 3u) {
+        color = vec4(crt(in.uv, in.position.xy), 1.0);
     }
     return vec4(color.rgb, 1.0);
 }
@@ -183,6 +206,10 @@ uint32_t sampler_mode(AuroraSampler sampler) noexcept {
   switch (sampler) {
   case SAMPLER_AREA:
     return 1;
+  case SAMPLER_SCANLINES:
+    return 2;
+  case SAMPLER_CRT:
+    return 3;
   case SAMPLER_BILINEAR:
   default:
     return 0;
@@ -280,6 +307,8 @@ TextureWithSampler create_render_texture(uint32_t width, uint32_t height, bool m
 void set_resampler(AuroraSampler sampler) noexcept {
   switch (sampler) {
   case SAMPLER_AREA:
+  case SAMPLER_SCANLINES:
+  case SAMPLER_CRT:
   case SAMPLER_BILINEAR:
     g_Resampler = sampler;
     return;
@@ -1071,6 +1100,7 @@ void resize_efb(uint32_t width, uint32_t height) {
 }
 } // namespace aurora::webgpu
 
+void aurora_enable_present(const bool enabled) { aurora::gfx::detail::set_present_enabled(enabled); }
 void aurora_enable_vsync(const bool enabled) {
   aurora::webgpu::g_vsyncEnabled.store(enabled, std::memory_order_release);
   aurora::gfx::present::set_vsync(enabled);
