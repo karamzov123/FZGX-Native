@@ -131,11 +131,119 @@ def car_data(data):
     return bytes(out)
 
 
+def sound_bank(data):
+    """snd/normal_se/PACK*.bin: a sound bank ("DTPK", "TBLD") and its waves ("PCMD"). Records are those of sasnd.h."""
+    out, done = bytearray(data), set()
+
+    def swap(layout, at, limit):
+        size = struct.calcsize('>' + layout)
+        if at in done:          # several offsets may lead to one record
+            return
+        if at + size > limit:
+            raise ValueError(f'a record at {at:#x} crosses {limit:#x}')
+        done.add(at)
+        struct.pack_into('<' + layout, out, at, *struct.unpack_from('>' + layout, data, at))
+
+    def words(at):
+        return struct.unpack_from('>H', data, at)[0]
+
+    def longs(at):
+        return struct.unpack_from('>I', data, at)[0]
+
+    size, bank = longs(0xAC), 0xC0
+    waves, end = bank + size, bank + size
+    swap('40I', 0, end)         # file header and area sizes
+    swap('8I', 0xA0, end)       # the bank's header; the loader reads on into the bank itself
+    swap('2I', bank, end)       # +8: slot count, +0xC: bank and effect ids, single bytes
+    swap('11I', bank + 0x10, end)
+    swap('8I', waves, len(data))
+    swap('I', waves + 0x20, len(data))
+    lists, programs, _, sequences, common, tracks, effects, _, samples = struct.unpack_from('>9I', data, bank + 0x18)
+
+    swap(f'{(words(bank + lists) >> 8) + 2}H', bank + lists, end)
+
+    def note(at):
+        swap('2BH8B4h12B', at, end)
+        swap('2f2H', at + 0x20, end)
+
+    def program(at):
+        swap('4H', at + 8, end)
+        for offset in struct.unpack_from('>4H', data, at + 8):
+            if offset:
+                layer, mode = at + offset, data[at]
+                count = words(layer)
+                swap('H', layer, end)
+                if mode == 1:
+                    lowest, highest = data[layer + 0x20], data[layer + 0x21]
+                    for i in range(highest - lowest + 1):
+                        swap('H', layer + 0x22 + 2 * i, end)
+                        if words(layer + 0x22 + 2 * i):
+                            note(layer + words(layer + 0x22 + 2 * i))
+                else:
+                    for i in range(count + (mode != 0)):
+                        note(layer + 0x20 + 0x30 * i)
+
+    if programs:
+        top = bank + programs
+        swap(f'{(words(top) >> 8) + 2}H', top, end)
+        for i in range((words(top) >> 8) + 1):
+            if words(top + 2 + 2 * i):
+                group = top + words(top + 2 + 2 * i)
+                swap(f'{(words(group) >> 8) + 2}H', group, end)
+                for k in range((words(group) >> 8) + 1):
+                    if words(group + 2 + 2 * k):
+                        program(group + words(group + 2 + 2 * k))
+    if common:
+        program(bank + common)
+
+    if sequences:               # the events themselves are bytes, and the driver turns the order lists around (BE32)
+        top = bank + sequences
+        for i in range(data[top] + 1):
+            swap('I', top + 4 + 4 * i, end)
+            group = top + (longs(top + 4 + 4 * i) & 0xFFFF)
+            for k in range(data[group] + 1):
+                swap('I', group + 4 + 4 * k, end)
+
+    if tracks:
+        top = bank + tracks
+        for i in range(data[top] + 1):
+            swap('I', top + 4 + 4 * i, end)
+            region = record = top + longs(top + 4 + 4 * i)
+            region += 8
+            for _ in range(data[record] + 1):
+                swap('H', region + 2, end)
+                for k in range(6):
+                    count, offset = data[region + 0xC + 2 * k], data[region + 0xD + 2 * k]
+                    for z in range(count + 1):      # the driver may use the one behind the last
+                        layout = '2BHh' if k == 3 else '2Bh'            # the pitch needs more bits
+                        at = region + 0xC + offset + struct.calcsize('>' + layout) * z
+                        if at + struct.calcsize('>' + layout) <= region + data[region]:
+                            swap(layout, at, end)
+                region += data[region]
+
+    if effects:                 # whole numbers up to the next section
+        after = min(o for o in (common, tracks, samples - 4, size) if o > effects)
+        swap(f'{(after - effects) // 4}I', bank + effects, end)
+
+    top = bank + samples
+    swap('I', top, end)
+    for i in range(longs(top) + 1):
+        at = top + 4 + 0x44 * i
+        swap('3I23H2BH2xI', at, end)
+        start, _, last = struct.unpack_from('>3I', data, at)
+        kind, stereo = data[at + 0x3A], data[at + 0x3B]
+        if kind & 3 == 0:       # plain 16-bit samples
+            for part in (0, longs(at + 0x40))[:1 + (stereo == 1)]:
+                swap(f'{last + 1}h', waves + 0x20 + start + part, len(data))
+    return bytes(out)
+
+
 CONVERTERS = [
     (r'\.gma$', models.model_archive), (r'\.tpl$', models.texture_list), (r'\.arc$', archive),
     (r'\.skl$', hostconv.skeleton), (r'\.mta$', hostconv.motions), (r'\.mal$', hostconv.motion_list),
     (r'\.fmi$', vehicle_setup), (r'\.ltt$', lip_sync), (r'_int_?\w?\.bin$', interview),
     (r'COLI_COURSE\d+(_\w+)?$', lambda d: hostconv.convert(d, hostconv.COURSE, 'File')[0]),
+    (r'^PACK\d\.bin$', sound_bank),
     (r'livecam_stage_\w+\.bin$', lambda d: swapped(d, 'If' + 'I7fh2x' * 2 + 'h2x')),
     (r'livecam_ball_\d+\.bin$', lambda d: swapped(d, 'f')),
     (r'livecam_\d+\.bin$', lambda d: swapped(d, 'I6fh2xfB3x')),

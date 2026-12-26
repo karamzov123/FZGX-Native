@@ -216,18 +216,32 @@ static u64 host_ticks(void) {
 }
 static u64 start_ticks, start_time;
 
+static u64 now(void) { return start_time + (fixed_clock ? retraces * TICKS_PER_RETRACE + extra : host_ticks() - start_ticks); }
 OSTime OSGetTime(void) {
-    if (fixed_clock) return start_time + retraces * TICKS_PER_RETRACE + (extra += 40);
-    return start_time + host_ticks() - start_ticks;
+    if (fixed_clock) extra += 40;
+    return now();
 }
-OSTick OSGetTick(void) { return (OSTick)OSGetTime(); }
 
-/* The sound library works in steps of 5 ms. With a sound device, as many as keep 40 ms in its queue; otherwise as many as fit. */
+/* The sound library works in steps of 5 ms. With a sound device, as many as keep 40 ms in its queue; otherwise as many as
+ * the clock has passed. */
 static void sound_frames(void) {
-    static u64 done;
+    static u64 first, done;
     int queued = port_sound_queued(), i;
     if (queued >= 0) for (i = 0; i < 10 && queued < 40; i++, queued += 5) port_sound_frame();
-    else for (; done * 5 * (TICKS_PER_SECOND / 1000) < retraces * TICKS_PER_RETRACE; done++) port_sound_frame();
+    else for (first = first ? first : now(); done * 5 * (TICKS_PER_SECOND / 1000) < now() - first; done++) port_sound_frame();
+}
+
+/* The game waits for the sound interrupt in a loop that only looks at the clock, and restarts its sound system when
+ * nothing comes for 100 ms. */
+OSTick OSGetTick(void) {
+    OSTick tick = (OSTick)OSGetTime();
+    if (interrupts && !in_callback) {
+        in_callback = 1;
+        sound_frames();
+        in_callback = 0;
+        if (need_switch) switch_if_needed();
+    }
+    return tick;
 }
 
 void port_next_retrace(void) {
