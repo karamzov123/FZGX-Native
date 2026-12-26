@@ -80,7 +80,7 @@ constexpr size_t BuildPipelinesPerFrame = 5;
 #else
 constexpr size_t BuildPipelinesPerFrame = 1;
 #endif
-static std::thread g_pipelineThread;
+static std::vector<std::thread> g_pipelineThreads;
 static std::atomic_bool g_pipelineThreadEnd = false;
 static std::condition_variable g_pipelineQueueCv;
 static std::condition_variable g_pipelineReadyCv;
@@ -960,17 +960,14 @@ static void pipeline_worker() {
   tracy::SetThreadName("Pipeline compilation thread");
 #endif
 
-  bool hasMore = false;
   while (g_hasPipelineThread || g_pipelinesPerFrame < BuildPipelinesPerFrame) {
     PendingPipeline pending;
     {
       std::unique_lock lock{g_pipelineMutex};
       if (g_hasPipelineThread) {
-        if (!hasMore) {
-          g_pipelineQueueCv.wait(lock, [] {
-            return !g_pipelineQueue.empty() || !g_backgroundPipelineQueue.empty() || g_pipelineThreadEnd;
-          });
-        }
+        g_pipelineQueueCv.wait(lock, [] {
+          return !g_pipelineQueue.empty() || !g_backgroundPipelineQueue.empty() || g_pipelineThreadEnd;
+        });
       } else if (g_pipelineQueue.empty() && g_backgroundPipelineQueue.empty()) {
         return;
       }
@@ -987,7 +984,6 @@ static void pipeline_worker() {
       std::lock_guard lock{g_pipelineMutex};
       g_pipelines.try_emplace(pending.hash, std::move(result));
       g_pendingPipelines.erase(pending.hash);
-      hasMore = !g_pipelineQueue.empty() || !g_backgroundPipelineQueue.empty();
     }
     if (!g_hasPipelineThread) {
       g_pipelinesPerFrame += std::max(1u, pipelineCount);
@@ -1016,6 +1012,7 @@ static size_t load_pipeline_cache_entries(ShaderType type, uint32_t configVersio
   }
 
   size_t acceptedRows = 0;
+  bool simplified = false;
   while ((ret = sqlite3_step(g_pipelineCacheLoadStmt)) == SQLITE_ROW) {
     const auto* configBlob = static_cast<const uint8_t*>(sqlite3_column_blob(g_pipelineCacheLoadStmt, 0));
     const auto configSize = sqlite3_column_bytes(g_pipelineCacheLoadStmt, 0);
@@ -1029,6 +1026,10 @@ static size_t load_pipeline_cache_entries(ShaderType type, uint32_t configVersio
     if (config.version != configVersion) {
       continue;
     }
+    if constexpr (std::is_same_v<PipelineConfig, gx::PipelineConfig>) {
+      gx::simplify_pipeline_config(config);
+      simplified = simplified || std::memcmp(&config, configBlob, sizeof(config)) != 0;
+    }
 
     remember_pipeline_config(type, config, firstFrameUsed, false);
     ++acceptedRows;
@@ -1041,6 +1042,20 @@ static size_t load_pipeline_cache_entries(ShaderType type, uint32_t configVersio
 
   sqlite3_reset(g_pipelineCacheLoadStmt);
   sqlite3_clear_bindings(g_pipelineCacheLoadStmt);
+  if (simplified && !g_pipelineCacheBroken) {
+    // Rows from before configurations were simplified: keep one of each
+    const auto rowDelete = fmt::format("DELETE FROM pipeline_cache WHERE type = {}", underlying(type));
+    if (sqlite::exec(g_pipelineCacheDb, rowDelete.c_str()) != SQLITE_OK) {
+      Log.error("Failed to delete pipeline cache rows: {}", sqlite3_errmsg(g_pipelineCacheDb));
+      pipeline_cache_abort();
+      return acceptedRows;
+    }
+    for (const auto& [hash, known] : g_knownPipelines) {
+      if (const auto* config = std::get_if<PipelineConfig>(&known.config)) {
+        enqueue_pipeline_cache_write(make_pipeline_cache_write(type, hash, *config, known.firstFrameUsed));
+      }
+    }
+  }
   return acceptedRows;
 }
 
@@ -1146,7 +1161,11 @@ void initialize_pipeline_cache() {
     g_hasPipelineThread = false;
   } else {
     g_hasPipelineThread = true;
-    g_pipelineThread = std::thread(pipeline_worker);
+    // Draws wait for their pipeline: compile on several threads, and leave the others to the game and the driver
+    const auto threads = std::clamp(std::thread::hardware_concurrency() / 2, 1u, 8u);
+    for (unsigned i = 0; i < threads; ++i) {
+      g_pipelineThreads.emplace_back(pipeline_worker);
+    }
   }
 
   const size_t loadedCount = load_pipeline_cache();
@@ -1165,7 +1184,10 @@ void shutdown_pipeline_cache() {
     g_pipelineThreadEnd = true;
     g_pipelineQueueCv.notify_all();
     g_pipelineReadyCv.notify_all();
-    g_pipelineThread.join();
+    for (auto& thread : g_pipelineThreads) {
+      thread.join();
+    }
+    g_pipelineThreads.clear();
   }
   g_hasPipelineThread = false;
 

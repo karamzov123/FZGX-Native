@@ -409,21 +409,23 @@ void bp_fog0(u8, u32 value) noexcept {
   decode_fog_a();
 }
 
+void decode_fog_b() noexcept {
+  // The hardware's scale is 2^23. GXSetFog multiplies by slightly more (8388638), and that shows: with a near plane
+  // close to the eye all distances are in the last digits of the depth.
+  const u32 b_m = reg_get(g_gxState.fog.fog1Raw, 24, 0);
+  const u32 b_s = reg_get(g_gxState.fog.fog2Raw, 5, 0);
+  g_gxState.fog.b = std::ldexp(static_cast<float>(b_m) / 8388608.0f, static_cast<int>(b_s) - 1);
+}
+
 void bp_fog1(u8, u32 value) noexcept {
   g_gxState.fog.fog1Raw = value;
-  u32 b_m = reg_get(value, 24, 0);
-  u32 b_s = g_gxState.fog.fog2Raw & 0x1F;
-  float B_mant = static_cast<float>(b_m) / 8388638.0f;
-  g_gxState.fog.b = std::ldexp(B_mant, static_cast<int>(b_s) - 1);
+  decode_fog_b();
 }
 
 void bp_fog2(u8, u32 value) noexcept {
   g_gxState.fog.fog2Raw = value;
-  u32 b_s = reg_get(value, 5, 0);
   decode_fog_a();
-  u32 b_m = reg_get(g_gxState.fog.fog1Raw, 24, 0);
-  float B_mant = static_cast<float>(b_m) / 8388638.0f;
-  g_gxState.fog.b = std::ldexp(B_mant, static_cast<int>(b_s) - 1);
+  decode_fog_b();
 }
 
 // Fog type + C parameter (0xF1)

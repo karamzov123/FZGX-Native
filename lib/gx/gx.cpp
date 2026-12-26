@@ -1,6 +1,7 @@
 #include "gx.hpp"
 
 #include "pipeline.hpp"
+#include "shader_info.hpp"
 #include "texture.hpp"
 #include "../dolphin/vi/vi_internal.hpp"
 #include "../webgpu/gpu.hpp"
@@ -383,6 +384,76 @@ wgpu::RenderPipeline build_pipeline(const PipelineConfig& config, const gfx::Ren
   return g_device.CreateRenderPipeline(&descriptor);
 }
 
+// Games set state and leave it: many configurations differ only in what nothing reads. Each one costs a pipeline
+// to compile, during which its draws are skipped, so what has no effect goes back to its default.
+void simplify_pipeline_config(PipelineConfig& config) noexcept {
+  auto& shader = config.shaderConfig;
+  std::array<bool, 4> usesSwap{};
+  for (u32 i = 0; i < shader.tevStageCount; ++i) {
+    auto& stage = shader.tevStages[i];
+    const auto& c = stage.colorPass;
+    const auto& a = stage.alphaPass;
+    const auto readsColor = [&c](GXTevColorArg arg) { return c.a == arg || c.b == arg || c.c == arg || c.d == arg; };
+    const auto readsAlpha = [&a](GXTevAlphaArg arg) { return a.a == arg || a.b == arg || a.c == arg || a.d == arg; };
+    if (!readsColor(GX_CC_KONST)) {
+      stage.kcSel = TevStage{}.kcSel;
+    }
+    if (!readsAlpha(GX_CA_KONST)) {
+      stage.kaSel = TevStage{}.kaSel;
+    }
+    if (readsColor(GX_CC_RASC) || readsColor(GX_CC_RASA) || readsAlpha(GX_CA_RASA)) {
+      usesSwap[stage.tevSwapRas] = true;
+    } else {
+      stage.channelId = TevStage{}.channelId;
+      stage.tevSwapRas = TevStage{}.tevSwapRas;
+    }
+    if (readsColor(GX_CC_TEXC) || readsColor(GX_CC_TEXA) || readsAlpha(GX_CA_TEXA)) {
+      usesSwap[stage.tevSwapTex] = true;
+    } else {
+      stage.tevSwapTex = TevStage{}.tevSwapTex;
+      // An indirect stage can still use the coordinate and the texture's size
+      if (stage.indTexMtxId == GX_ITM_OFF && stage.indTexWrapS == GX_ITW_OFF && stage.indTexWrapT == GX_ITW_OFF &&
+          !stage.indTexAddPrev) {
+        stage.texCoordId = TevStage{}.texCoordId;
+        stage.texMapId = TevStage{}.texMapId;
+      }
+    }
+  }
+  for (size_t i = 0; i < usesSwap.size(); ++i) {
+    if (!usesSwap[i]) {
+      shader.tevSwapTable[i] = {};
+    }
+  }
+
+  const auto info = build_shader_info(shader);
+  for (size_t i = 0; i < info.sampledColorChannels.size(); ++i) {
+    if (!info.sampledColorChannels.test(i)) {
+      shader.colorChannels[i] = {};
+      shader.colorChannels[i + GX_ALPHA0] = {};
+    }
+  }
+  for (size_t i = 0; i < info.sampledTexCoords.size(); ++i) {
+    if (!info.sampledTexCoords.test(i)) {
+      shader.tcgs[i] = {};
+    }
+  }
+
+  if (config.blendMode != GX_BM_BLEND) {
+    config.blendFacSrc = GX_BL_ONE;
+    config.blendFacDst = GX_BL_ZERO;
+  }
+  if (config.blendMode != GX_BM_LOGIC) {
+    config.blendOp = GX_LO_CLEAR;
+  }
+  if (config.dstAlpha != 0 && config.dstAlpha != UINT32_MAX) {
+    config.dstAlpha = 255; // the draw itself brings the value
+  }
+  if (!config.depthCompare) {
+    config.depthFunc = GX_ALWAYS;
+    config.depthUpdate = false;
+  }
+}
+
 void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXVtxFmt fmt) noexcept {
   ZoneScoped;
 
@@ -499,6 +570,7 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
       .alphaUpdate = alphaUpdate,
       .colorUpdate = g_gxState.colorUpdate,
   };
+  simplify_pipeline_config(config);
 }
 
 GXBindGroups build_bind_groups(const ShaderInfo& info) noexcept {
