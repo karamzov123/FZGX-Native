@@ -6,4 +6,8 @@
 #else
 #include "rel/main_rel/screen.h"
 #define screen_get_mode() (port_screen_is_wide() ? SCREEN_WIDE : SCREEN_NORMAL)
+struct FontDrawPacket;
+void port_place_sprite(struct FontDrawPacket *packet, f32 width);   /* hud.c */
+#undef SPRITE_PLACE
+#define SPRITE_PLACE(packet, width) port_place_sprite((struct FontDrawPacket *)(packet), width);
 #endif

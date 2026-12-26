@@ -244,9 +244,10 @@ static void sound_frames(void) {
     int missing = port_sound_missing();
     if (missing >= 0) {
         const u64 at = host_ticks();
-        /* Music plays from a ring of 128 ms, which the game fills once a frame. After a pause, or with a device that takes much at
-         * once, steps come a quarter faster than normal and at most five together, or the music would overtake what is in the ring. */
-        sound_allowed = MIN(sound_allowed + (s64)(at - asked) * 5 / 4, 5 * SOUND_STEP);
+        /* Music plays from a ring of 128 ms, which the game fills once a frame, half of it at a time. After a pause, or with a device
+         * that takes much at once, steps come a quarter faster than normal and at most ten together: enough for 20 pictures a
+         * second, and less than half the ring. When that is still too much, the music waits (music.c). */
+        sound_allowed = MIN(sound_allowed + (s64)(at - asked) * 5 / 4, 10 * SOUND_STEP);
         asked = at;
         /* The game may be waiting for the interrupt of the next step: a device that takes nothing must not stop it. */
         if (missing == 0 && at - delivered > TICKS_PER_SECOND / 10) missing = 5;

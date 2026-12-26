@@ -61,14 +61,14 @@ target_link_libraries(gx_bridge PUBLIC aurora::core aurora::gx)
 # Game headers and Aurora headers declare the same names: a file uses one set or the other, never both.
 add_library(carview_game OBJECT src/tools_gfx/carview_game.c)
 target_link_libraries(carview_game PRIVATE game_flags)
-add_executable(carview src/tools_gfx/carview.cpp src/tools_gfx/carview_stubs.c $<TARGET_OBJECTS:carview_game> $<TARGET_OBJECTS:game_gfx>)
+add_executable(carview EXCLUDE_FROM_ALL src/tools_gfx/carview.cpp src/tools_gfx/carview_stubs.c $<TARGET_OBJECTS:carview_game> $<TARGET_OBJECTS:game_gfx>)
 target_link_libraries(carview PRIVATE gx_bridge aurora::core aurora::gx aurora::vi aurora::os aurora::pad)
 
 # ---- the game ----
 file(GLOB_RECURSE GAME_DOL RELATIVE ${FZGX} CONFIGURE_DEPENDS ${FZGX}/src/dol/*.c)
 # Replaced by Aurora, src/platform or the C library.
 list(FILTER GAME_DOL EXCLUDE REGEX "^src/dol/(os|gx|dvd|card|pad|si|exi|vi|ai|ar|dsp|perf|db|base|trk|odemuexi2|amcstubs|odenotstub|runtime)/")
-list(FILTER GAME_DOL EXCLUDE REGEX "^src/dol/(__mem|__start|__va_arg|fstload|misc_io|nubinit|qsort|av/mmu|ax/AXOut)\\.c$")
+list(FILTER GAME_DOL EXCLUDE REGEX "^src/dol/(__mem|__start|__va_arg|fstload|misc_io|nubinit|qsort|av/mmu|ax/AXOut|adx/ax_rna)\\.c$")
 list(APPEND GAME_DOL src/dol/os/heap.c src/dol/ar/arq.c src/dol/runtime/rand.c
   src/dol/runtime/ctype.c src/dol/runtime/float.c src/dol/runtime/ansi_fp.c
   src/dol/runtime/mbstring.c)
@@ -82,10 +82,10 @@ list(TRANSFORM GAME_MAIN PREPEND ${FZGX}/)
 
 # The boot picture is read from the disc folder at start-up (game.c), so the build holds no game data.
 file(CONFIGURE OUTPUT ${FZGX_GENERATED}/assets/boot_picture_image.inc CONTENT "0\n")
-add_library(game_core OBJECT ${GAME_DOL})
+add_library(game_core OBJECT ${GAME_DOL} src/platform/music.c)
 add_library(game_main OBJECT ${GAME_MAIN})
 target_compile_definitions(game_main PRIVATE _prolog=main_rel_prolog _epilog=main_rel_epilog)
-add_library(platform_game OBJECT src/platform/os.c src/platform/disc.c src/platform/modules.c src/platform/game.c src/platform/stubs.c src/platform/sound.c src/platform/card.c src/platform/gx_game.c)
+add_library(platform_game OBJECT src/platform/os.c src/platform/disc.c src/platform/modules.c src/platform/game.c src/platform/stubs.c src/platform/sound.c src/platform/card.c src/platform/gx_game.c src/platform/hud.c)
 add_library(host OBJECT $<IF:$<BOOL:${WIN32}>,src/platform/host_windows.c,src/platform/host_linux.c>)
 foreach(_lib game_core game_main platform_game)
   target_link_libraries(${_lib} PRIVATE game_flags)
@@ -112,7 +112,7 @@ endforeach()
 set_source_files_properties(${FZGX}/src/rel/main_rel/effect.c PROPERTIES COMPILE_OPTIONS "-DSMOOTH_EFFECTS;${SMOOTH_PREFIX}")
 set_source_files_properties(${FZGX}/src/rel/main_rel/ptclput.c PROPERTIES COMPILE_OPTIONS "-DSMOOTH_COLLECTED;${SMOOTH_PREFIX}")
 
-# "Open everything" in the settings
+# "Unlock all" in the settings
 set(UNLOCK_PREFIX "-include;${CMAKE_SOURCE_DIR}/src/platform/unlock_prefix.h")
 foreach(_f main_rel/car main_rel/bg_aur_b main_rel/live_camera main_rel/sel_static main_rel/sel_static_disp main_rel/sel_static_disp_c sel/sel sel/sel_b
     sel/record profile/profile profile/profile_b customize/customize customize/emblem customize/toolkit_b customize/emb_paste_editor)

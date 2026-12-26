@@ -175,6 +175,8 @@ static void effect(const Bus *in, Bus *to, const Bus *from) {
     for (i = 0; i < SAMPLES; i++) bus[0].l[i] += from->l[i], bus[0].r[i] += from->r[i], bus[0].s[i] += from->s[i];
 }
 
+int port_music_waits(const AXPB *voices, u32 index);     /* music.c */
+
 static void run_list(const u16 *c) {
     int i;
     for (;;) {
@@ -182,7 +184,9 @@ static void run_list(const u16 *c) {
         case 0x00: start_buses(address_at(c)); c += 2; break;
         case 0x02: {
             AXPB *voices = address_at(c);
-            for (i = 0; i < AX_MAX_VOICES; i++) mix_voice(&voices[i]);
+            u8 waits[AX_MAX_VOICES];        /* before any voice moves: the two sides of the music stay together */
+            for (i = 0; i < AX_MAX_VOICES; i++) waits[i] = voices[i].state == 1 && port_music_waits(voices, i);
+            for (i = 0; i < AX_MAX_VOICES; i++) if (!waits[i]) mix_voice(&voices[i]);
             c += 2;
             break;
         }

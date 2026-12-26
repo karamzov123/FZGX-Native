@@ -18,6 +18,10 @@ static void open_sound() {
   if (const char* file = std::getenv("FZGX_SOUND")) s_sound_file = std::fopen(file, "wb");
   if (std::getenv("FZGX_HEADLESS") && !std::getenv("SDL_AUDIO_DRIVER")) return;     // tests can name SDL's "dummy" driver
   const SDL_AudioSpec spec{SDL_AUDIO_S16, 2, 32000};
+  // With SDL's own choice, 6 ms on PulseAudio with threads of ordinary or even idle priority, pieces are missing whenever the
+  // processor is busy, and nothing here sees it. The environment can still name other values.
+  SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "2048");
+  SDL_SetHint(SDL_HINT_THREAD_FORCE_REALTIME_TIME_CRITICAL, "1");
   if (SDL_InitSubSystem(SDL_INIT_AUDIO)) s_sound = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
   if (s_sound) {
     // The device takes a whole piece at once: keep two of them besides what the game needs between two frames.

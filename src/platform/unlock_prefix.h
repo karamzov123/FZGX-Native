@@ -1,4 +1,4 @@
-/* The files that ask what the player may choose. With "Open everything" on, the answer is yes (game.c). What the save holds, what a
+/* The files that ask what the player may choose. With "Unlock all" on, the answer is yes (game.c). What the save holds, what a
  * race wins and what the shop sells stay as they are: spline_d.c and game.c ask the save itself. */
 #pragma once
 #include "game/game_progress.h"

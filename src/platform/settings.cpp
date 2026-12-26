@@ -45,7 +45,7 @@ Setting s_all[COUNT] = {
     {"volume", "Volume", 10, false, {{"0%", 0}, {"10%", 10}, {"20%", 20}, {"30%", 30}, {"40%", 40}, {"50%", 50}, {"60%", 60}, {"70%", 70}, {"80%", 80}, {"90%", 90}, {"100%", 100}}},
     {"show_fps", "Show the frame rate", 0, false, {{"Off", 0}, {"On", 1}}},
     {"textures", "Texture pack", 1, false, {{"Off", 0}, {"On", 1}}},
-    {"unlock", "Open everything", 0, false, {{"Off", 0}, {"On", 1}}},
+    {"unlock", "Unlock all", 0, false, {{"Off", 0}, {"On", 1}}},
 };
 std::string s_file;             // empty: do not save
 std::string s_pack;             // the folder of the texture pack
@@ -332,7 +332,7 @@ void draw() {
   ImGui::PushTextWrapPos();
   if (s_controls) ImGui::TextDisabled("A: choose a new button for the row. Esc: keep the old one.");
   else ImGui::TextDisabled("Up, down: choose. Left, right: change. B or Esc: close. Sharp textures count from the next start on. "
-                           "\"Open everything\" does not change your save.");
+                           "\"Unlock all\" does not change your save.");
   if (!s_controls && too_many()) ImGui::Text("* Your display shows %d pictures a second: more only cost speed.", s_display_rate);
   ImGui::PopTextWrapPos();
   ImGui::End();
