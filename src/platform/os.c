@@ -20,7 +20,7 @@
 
 u32 __OSBusClock = BUS_CLOCK, __OSCoreClock = BUS_CLOCK * 3;
 void port_sound_frame(void);     /* sound.c */
-int port_sound_queued(void);     /* gx_bridge.cpp: milliseconds, or -1 without a device */
+int port_sound_missing(void);    /* sound_out.cpp: milliseconds to make now, or -1 without a device */
 
 /* ---- threads ---- */
 enum { FREE, READY, RETRACE, QUEUE, DONE };
@@ -220,12 +220,19 @@ OSTime OSGetTime(void) {
     return now();
 }
 
-/* The sound library works in steps of 5 ms. With a sound device, as many as keep 40 ms in its queue; otherwise as many as
+/* The sound library works in steps of 5 ms. With a sound device, as many as it is short of; otherwise as many as
  * the clock has passed. */
 static void sound_frames(void) {
-    static u64 first, done;
-    int queued = port_sound_queued(), i;
-    if (queued >= 0) for (i = 0; i < 10 && queued < 40; i++, queued += 5) port_sound_frame();
+    static u64 first, done, last;
+    static int trace = -1;
+    if (trace < 0) trace = getenv("FZGX_TRACE_SOUND") != NULL;      /* =1: whenever the sound had to wait long for the game */
+    if (trace) {
+        u64 at = host_ticks(), ms = (at - last) / (TICKS_PER_SECOND / 1000);
+        if (last && ms > 25) fprintf(stderr, "sound waited %d ms before frame %u\n", (int)ms, retraces);
+        last = at;
+    }
+    int missing = port_sound_missing();
+    if (missing >= 0) for (; missing > 0; missing -= 5) port_sound_frame();
     else for (first = first ? first : now(); done * 5 * (TICKS_PER_SECOND / 1000) < now() - first; done++) port_sound_frame();
 }
 
