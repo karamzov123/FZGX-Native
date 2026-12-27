@@ -94,4 +94,5 @@ int main(int argc, char** argv) {
   port_start_frames();
   port_run_game();
   aurora_shutdown();
+  return 0;     // on Android this function is not called main, so it needs one
 }

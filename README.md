@@ -53,9 +53,9 @@ This is a prerelease: please [report](https://github.com/karamzov123/fzgx-native
 | | |
 |---|---|
 | Tried and working | Grand Prix (a full cup), all 26 Grand Prix and AX courses, VS Battle with two to four players, Practice, Time Attack, Story chapter 1 with its videos, building a machine in the Garage |
-| Started and raced, not played to the end | Story chapters 2 to 9 |
-| European and Japanese versions, not played to the end | The menus, a whole race, the start of Story chapter 1, a new save |
-| Windows | Tried under Wine only so far: races, saves, the first start |
+| Run to their endings by a test script, not yet won by a player | Story chapters 2 to 9 |
+| European and Japanese versions, not played to the end | The menus, a whole race, the start of Story chapter 1, a new save, emblems on the card |
+| Windows | Tried under Wine only so far: races, saves, settings, the first start |
 | Online play | Whole races between copies on one computer, Linux with Windows (under Wine) too, over simulated slow lines. Not yet between two homes |
 | Not tried yet | Saves and replays from a console |
 
