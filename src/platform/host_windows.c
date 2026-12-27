@@ -68,3 +68,5 @@ int host_list(const char *path, char ***names) {
     if (n) qsort(*names, n, sizeof **names, by_name);
     return n;
 }
+
+void host_become(const char *const *arguments, char **environment) { (void)arguments, (void)environment; }

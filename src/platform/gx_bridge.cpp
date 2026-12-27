@@ -191,11 +191,15 @@ u32 VIGetDTVStatus() { return 0; }
 
 // Ends the program at once: exit() would take things down under the threads that still use them, and never return.
 // The controllers are given back first, with their motors off, for an adapter keeps a motor on by itself.
-void port_quit() {
+void port_let_go() {            // of the players in an online game, and of the controllers: only one program can have a GameCube adapter
   online::quit();
   for (u32 i = 0; i < 4; ++i) PADControlMotor(i, PAD_MOTOR_STOP_HARD);
-  SDL_QuitSubSystem(SDL_INIT_GAMEPAD | SDL_INIT_JOYSTICK | SDL_INIT_HAPTIC | SDL_INIT_SENSOR);
+  for (const SDL_InitFlags part : {SDL_INIT_GAMEPAD, SDL_INIT_JOYSTICK, SDL_INIT_HAPTIC, SDL_INIT_SENSOR})
+    while (SDL_WasInit(part)) SDL_QuitSubSystem(part);
   std::fflush(nullptr);
+}
+void port_quit() {
+  port_let_go();
   std::_Exit(0);
 }
 

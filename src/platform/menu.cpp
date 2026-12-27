@@ -81,14 +81,23 @@ std::string name_of(u16 button, const char* letter) {
   return key.empty() ? letter : key;
 }
 
+// The pages, between the two buttons that turn them.
 void draw_tabs() {
-  const float each = ImGui::GetContentRegionAvail().x / PAGES;
+  const std::string left = name_of(PAD_TRIGGER_L, "L"), right = name_of(PAD_TRIGGER_R, "R");
+  const float start = ImGui::GetCursorPosX(), gap = ImGui::GetStyle().ItemSpacing.x, end = start + ImGui::GetContentRegionAvail().x;
+  const float side = std::max(ImGui::CalcTextSize(left.c_str()).x, ImGui::CalcTextSize(right.c_str()).x) + 2 * gap;
+  const float each = (end - start - 2 * (side + gap)) / PAGES;
+  int page = s_page;
   ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, {0.5f, 0.5f});
+  if (ImGui::Selectable((left + "##left").c_str(), false, 0, {side, 0})) page = s_page - 1;
   for (int i = 0; i < PAGES; ++i) {
-    if (i) ImGui::SameLine(ImGui::GetStyle().WindowPadding.x + each * i);
-    if (ImGui::Selectable(kNames[i], i == s_page, 0, {each - ImGui::GetStyle().ItemSpacing.x, 0}) && i != s_page && !controls::busy()) turn_page(i);
+    ImGui::SameLine(start + side + gap + each * i);
+    if (ImGui::Selectable(kNames[i], i == s_page, 0, {each - gap, 0})) page = i;
   }
+  ImGui::SameLine(end - side);
+  if (ImGui::Selectable((right + "##right").c_str(), false, 0, {side, 0})) page = s_page + 1;
   ImGui::PopStyleVar();
+  if (page != s_page && !controls::busy()) turn_page(page);
 }
 
 void draw_rows(float unit) {
@@ -224,8 +233,7 @@ void draw() {
   ImGui::PushTextWrapPos();
   ImGui::TextUnformatted(controls::waiting() ? "Press the new one now. Esc: keep the old one." : row(s_rows[s_page]).help.c_str());
   ImGui::SetCursorPosY(top + 2 * ImGui::GetTextLineHeightWithSpacing());        // always room for two lines
-  ImGui::TextDisabled("%s, %s: page. Left, right: change. %s or Esc: close.", name_of(PAD_TRIGGER_L, "L").c_str(), name_of(PAD_TRIGGER_R, "R").c_str(),
-      name_of(PAD_BUTTON_B, "B").c_str());
+  ImGui::TextDisabled("Up, down: choose. Left, right: change. %s or Esc: close.", name_of(PAD_BUTTON_B, "B").c_str());
   ImGui::PopTextWrapPos();
   ImGui::End();
 }

@@ -5,6 +5,7 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <signal.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -20,6 +21,14 @@ unsigned long long host_ns(void) {
 void host_sleep(unsigned long long ns) {
     struct timespec t = {ns / 1000000000, ns % 1000000000};
     nanosleep(&t, NULL);
+}
+
+void host_become(const char *const *arguments, char **environment) {
+    sigset_t none;
+    sigemptyset(&none);
+    sigprocmask(SIG_SETMASK, &none, NULL);
+    close_range(3, ~0u, CLOSE_RANGE_CLOEXEC);
+    execvpe(arguments[0], (char *const *)arguments, environment);
 }
 
 void *host_map(uintptr_t address, size_t size) {

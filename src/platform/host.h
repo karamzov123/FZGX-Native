@@ -28,6 +28,9 @@ static inline void host_flush_tiny_floats(void) {
 #endif
 }
 
+/* This process becomes another program, with nothing left open of the old one. It returns where that is not possible: on Windows, or
+ * when the program is not there. */
+void host_become(const char *const *arguments, char **environment);
 /* Files. Paths are UTF-8. */
 long long host_read_at(int file, void *to, __SIZE_TYPE__ size, long long offset);
 int host_open(const char *path);                /* for host_read_at; -1: not possible */

@@ -42,6 +42,7 @@ using Socket = int;
 namespace fs = std::filesystem;
 extern "C" {
 void port_quit();
+void port_let_go();                      // what port_quit does before it ends the program
 extern unsigned port_online_seed;       // os.c: the time at which the game starts
 void port_waited(uint64_t ns);           // os.c: this PC was ahead of the others by so much
 void port_lobby_pads(PADStatus* four);           // gx_bridge.cpp: the controllers, before the game reads them
@@ -785,12 +786,13 @@ void restart(bool online) {
   if (!s_image.empty()) command.push_back(s_image.c_str());
   if (online) command.push_back("--online");
   command.push_back(nullptr);
+  port_let_go();
+  host_become(command.data(), SDL_GetEnvironmentVariables(s_environment));
   const SDL_PropertiesID how = SDL_CreateProperties();
   SDL_SetPointerProperty(how, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, command.data());
   SDL_SetPointerProperty(how, SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, s_environment);      // as it was before this one changed it
   SDL_SetNumberProperty(how, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_INHERITED);
   if (!SDL_CreateProcessWithProperties(how)) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "F-Zero GX", SDL_GetError(), nullptr);
-  port_quit();
   std::_Exit(0);
 }
 
