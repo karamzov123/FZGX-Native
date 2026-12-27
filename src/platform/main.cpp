@@ -52,6 +52,7 @@ static void bind_keyboard() {
 int main(int argc, char** argv) {
 #ifdef __ANDROID__
   android::write_log();
+  SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");            // it would cover the online page, which has letters of its own
 #elif defined(_WIN32)
   std::setvbuf(stdout, nullptr, _IONBF, 0);     // it has no buffer by lines
 #else
