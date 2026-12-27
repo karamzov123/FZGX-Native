@@ -11,5 +11,12 @@ void show_hint();                               // for the first seconds: how to
 bool is_open();
 void event(const SDL_Event& event);
 void pads(PADStatus* four);                     // the menu takes the controllers while it is open
+
+struct Repeat {                                 // turns what is held into presses; a held direction counts again and again
+  u16 last = 0;
+  unsigned long long again = 0;
+  u16 presses(u16 held);
+};
+u16 held_buttons(const PADStatus* four);        // of all controllers; the sticks count as directions
 void draw();                                    // into the frame that is about to be shown
 } // namespace menu

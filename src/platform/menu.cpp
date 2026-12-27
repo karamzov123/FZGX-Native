@@ -147,10 +147,7 @@ void event(const SDL_Event& e) {
   if (e.key.scancode == SDL_SCANCODE_F1 || (s_open && e.key.scancode == SDL_SCANCODE_ESCAPE)) open(!s_open);
 }
 
-void pads(PADStatus* four) {
-  constexpr u16 kMoves = PAD_BUTTON_UP | PAD_BUTTON_DOWN | PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT, kBoth = PAD_TRIGGER_Z | PAD_BUTTON_START;
-  static u16 last;
-  static Uint64 again;          // when a held direction counts once more
+u16 held_buttons(const PADStatus* four) {
   u16 held = 0;                 // the keyboard comes this way too: it is controller 1
   for (int i = 0; i < 4; ++i) {
     const PADStatus& p = four[i];
@@ -163,13 +160,24 @@ void pads(PADStatus* four) {
     if (p.triggerLeft > 100) held |= PAD_TRIGGER_L;
     if (p.triggerRight > 100) held |= PAD_TRIGGER_R;
   }
+  return held;
+}
+u16 Repeat::presses(u16 held) {
+  constexpr u16 kMoves = PAD_BUTTON_UP | PAD_BUTTON_DOWN | PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT;
   u16 now = held & ~last;
   if (now) again = SDL_GetTicks() + 400;
   else if ((held & kMoves) && SDL_GetTicks() >= again) now = held & kMoves, again = SDL_GetTicks() + 110;
-  const bool both = (held & kBoth) == kBoth && (last & kBoth) != kBoth;
   last = held;
+  return now;
+}
+
+void pads(PADStatus* four) {
+  constexpr u16 kBoth = PAD_TRIGGER_Z | PAD_BUTTON_START;
+  static Repeat repeat;
+  const u16 held = held_buttons(four), before = repeat.last, now = repeat.presses(held);
+  const bool both = (held & kBoth) == kBoth && (before & kBoth) != kBoth;
   if (controls::busy()) {
-    again = SDL_GetTicks() + 400;
+    repeat.again = SDL_GetTicks() + 400;
   } else if (both) {
     open(!s_open);
   } else if (s_open && !s_wait_release) {

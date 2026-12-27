@@ -331,8 +331,8 @@ constexpr size_t kPadSize = 12;
 // FZGX_INPUT="350:LEFT 360:A 900-1500:A+UP": port 1's buttons at a frame (held for 4) or from one frame to another; for tests.
 static bool scripted(PADStatus& s, int port) {      // FZGX_INPUT2 to 4: the same for the other ports
   struct Press { unsigned from, to; u16 buttons; s8 x, y; };
-  static std::vector<Press> scripts[4];
-  static const char* const variables[] = {"FZGX_INPUT", "FZGX_INPUT2", "FZGX_INPUT3", "FZGX_INPUT4"};
+  static std::vector<Press> scripts[5];
+  static const char* const variables[] = {"FZGX_INPUT", "FZGX_INPUT2", "FZGX_INPUT3", "FZGX_INPUT4", "FZGX_LOBBY_INPUT"};
   std::vector<Press>& script = scripts[port];
   const char* text = std::getenv(variables[port]);
   if (!text) return false;
@@ -358,9 +358,11 @@ static bool scripted(PADStatus& s, int port) {      // FZGX_INPUT2 to 4: the sam
       script.push_back(p);
     }
   }
+  static unsigned lobby;        // its pictures count apart
+  const unsigned now = port == 4 ? ++lobby : s_frames;
   s = {};
   for (const Press& p : script)
-    if (s_frames >= p.from && s_frames < p.to) s.button |= p.buttons, s.stickX += p.x, s.stickY += p.y;
+    if (now >= p.from && now < p.to) s.button |= p.buttons, s.stickX += p.x, s.stickY += p.y;
   if (s.button & 0x40) s.triggerLeft = 200;
   if (s.button & 0x20) s.triggerRight = 200;
   return true;
@@ -371,6 +373,11 @@ void port_PADControlMotor(s32 port, u32 command) {
 static bool s_connected[4];
 // The kind of device in a port: a standard controller, or no answer. A car takes no input from a port of an unknown kind.
 u32 SIProbe(s32 port) { return s_connected[port & 3] ? 0x09000000 : 8; }
+// The lobby has no game that asks for the controllers.
+void port_lobby_pads(PADStatus* four) {
+  PADRead(four);
+  scripted(four[0], 4);
+}
 u32 port_PADRead(u8* out) {
   PADStatus status[4] = {};
   const u32 result = PADRead(status);

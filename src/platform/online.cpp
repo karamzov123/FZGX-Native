@@ -5,6 +5,7 @@
 #include "online.hpp"
 #include "menu.hpp"
 #include "host.h"
+#include "lobby_page.hpp"
 #include "settings.hpp"
 
 #include <SDL3/SDL.h>
@@ -43,6 +44,7 @@ extern "C" {
 void port_quit();
 extern unsigned port_online_seed;       // os.c: the time at which the game starts
 void port_waited(uint64_t ns);           // os.c: this PC was ahead of the others by so much
+void port_lobby_pads(PADStatus* four);           // gx_bridge.cpp: the controllers, before the game reads them
 unsigned port_state_sum(unsigned* number);      // game.c: a checksum of the race, and how many there were
 }
 
@@ -213,7 +215,10 @@ const Pad kNothing{{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1}};
 // ---- the session ----
 [[noreturn]] void stop(const std::string& text) {
   std::fprintf(stderr, "online: %s\n", text.c_str());
-  if (!std::getenv("FZGX_HEADLESS")) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "F-Zero GX", text.c_str(), nullptr);
+  if (!std::getenv("FZGX_HEADLESS")) {           // back to the lobby, which says why
+    SDL_SetEnvironmentVariable(s_environment, "FZGX_ONLINE_NOTE", text.c_str(), true);
+    restart(true);
+  }
   port_quit();
   std::_Exit(0);
 }
@@ -611,6 +616,12 @@ bool lobby() {
   s_token = random_bits() | 1;
   if (const char* code = std::getenv("FZGX_CODE")) s_code = plain_code(code);           // for tests
   s_files = sum_files();
+  if (const char* why = std::getenv("FZGX_ONLINE_NOTE")) s_error = why;         // from the game before: see stop()
+  SDL_UnsetEnvironmentVariable(s_environment, "FZGX_ONLINE_NOTE");
+  lobby_page::address = s_address, lobby_page::code = s_code;
+  lobby_page::open();
+  PADInit();
+  if (aurora_get_window()) SDL_StartTextInput(aurora_get_window());
   bool open = false, start = false, out = false, closed = false;
   const char* wait_for = std::getenv("FZGX_PLAYERS");           // for tests: the host starts with so many
   uint64_t hello = 0, all_here = 0;
@@ -642,56 +653,55 @@ bool lobby() {
       if (wait_for && s_hosting && guests() + 1 >= std::atoi(wait_for)) all_here = all_here ? all_here : now;
       if (all_here && now - all_here > 2 * kSecond) start = true;
     }
-    if (ImGui::GetCurrentContext() && ImGui::GetFrameCount()) {
-      const ImVec2 size = ImGui::GetIO().DisplaySize;
-      const float unit = size.y / 720.f;
-      menu::text_size(22 * unit);
-      ImGui::SetNextWindowPos({size.x / 2, size.y / 2}, 0, {0.5f, 0.5f});
-      ImGui::SetNextWindowSize({640 * unit, 0});
-      ImGui::Begin("lobby", nullptr, plain());
-      ImGui::PushTextWrapPos();
-      ImGui::TextUnformatted("Online play");
-      ImGui::Separator();
-      if (!s_error.empty()) ImGui::TextUnformatted(s_error.c_str());
-      else if (!s_chosen) {
-        static char address[256], code[32];
-        ImGui::TextUnformatted("VS Battle for two to four friends. One is the host; the others join with the host's address and code.");
-        if (ImGui::Button("Host a game")) s_chosen = s_hosting = true;
-        ImGui::Separator();
-        ImGui::SetNextItemWidth(420 * unit);
-        const bool enter = ImGui::InputTextWithHint("##address", "Address of the host", address, sizeof address, ImGuiInputTextFlags_EnterReturnsTrue);
-        ImGui::SetNextItemWidth(420 * unit);
-        const bool also = ImGui::InputTextWithHint("##code", "Join code", code, sizeof code, ImGuiInputTextFlags_EnterReturnsTrue);
-        ImGui::SameLine();
-        if ((ImGui::Button("Join") || enter || also) && address[0] && code[0]) s_chosen = true, s_hosting = false, s_address = address, s_code = plain_code(code);
-      } else if (s_hosting) {
-        ImGui::Text("Your friends join with your address. The port is %s, UDP.", std::getenv("FZGX_PORT") ? std::getenv("FZGX_PORT") : "7475");
-        ImGui::Text("Join code: %s", s_code.c_str());
-        ImGui::Text("Player 1: you");
-        for (int i = 1; i < kPlayers; ++i)
-          if (s_peers[i].used) ImGui::Text("Player %d: %.0f ms", i + 1, s_peers[i].trip);
-          else ImGui::TextDisabled("Player %d: nobody yet", i + 1);
-        if (guests()) ImGui::Text("Input delay: %d frames", needed_delay());
-      } else if (!s_guest_count) ImGui::Text("Looking for %s ...", s_address.c_str());
-      else ImGui::Text("You are player %d of %d. The host starts the game.", s_me + 1, s_guest_count);
-      ImGui::Separator();
-      if (s_hosting && guests()) start |= ImGui::Button("Start (Enter)") || ImGui::IsKeyPressed(ImGuiKey_Enter), ImGui::SameLine();
-      out = ImGui::Button("Leave (Esc)") || ImGui::IsKeyPressed(ImGuiKey_Escape);
-      ImGui::PopTextWrapPos();
-      ImGui::End();
+    lobby_page::View view{!s_chosen && s_error.empty(), s_hosting && s_error.empty() && guests() > 0, s_hosting && s_error.empty(), {}};
+    const auto say = [&](const std::string& line) { view.lines.push_back(line); };
+    if (!s_error.empty()) say(s_error);
+    else if (!s_chosen) say("VS Battle for two to four friends. One is the host; the others join with the host's address and code.");
+    else if (s_hosting) {
+      say(std::string("Your friends join with your address. The port is ") + (std::getenv("FZGX_PORT") ? std::getenv("FZGX_PORT") : "7475") + ", UDP.");
+      say("Join code: " + s_code), say("Player 1: you");
+      for (int i = 1; i < kPlayers; ++i)
+        say("Player " + std::to_string(i + 1) + ": " + (s_peers[i].used ? std::to_string(std::lround(s_peers[i].trip)) + " ms" : "nobody yet"));
+      if (guests()) say("Input delay: " + std::to_string(needed_delay()) + " frames");
+    } else if (!s_guest_count) say("Looking for " + s_address + " ...");
+    else say("You are player " + std::to_string(s_me + 1) + " of " + std::to_string(s_guest_count) + ". The host starts the game.");
+    bool back = false;
+    switch (lobby_page::draw(view)) {
+    case lobby_page::HOST: s_chosen = s_hosting = true; break;
+    case lobby_page::JOIN:
+      s_chosen = true, s_hosting = false, s_address = lobby_page::address, s_code = plain_code(lobby_page::code);
+      lobby_page::remember_address();
+      break;
+    case lobby_page::START: start = true; break;
+    case lobby_page::BACK: view.first ? out = true : back = true; break;
+    default: break;
     }
     aurora_end_frame();
-    for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; ++e) closed |= e->type == AURORA_EXIT;
+    for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; ++e) {
+      closed |= e->type == AURORA_EXIT;
+      if (e->type == AURORA_SDL_EVENT) lobby_page::event(e->sdl);
+    }
+    PADStatus four[4] = {};
+    port_lobby_pads(four);
+    lobby_page::pads(four);
     out |= closed;
     if (std::getenv("FZGX_HEADLESS") && !s_error.empty()) std::fprintf(stderr, "online: %s\n", s_error.c_str()), out = closed = true;
-    if (out && open) tell_all(LEFT);
+    if ((out || back) && open) tell_all(LEFT);
     if (closed) port_quit();
-    if (out) return false;
+    if (out) break;
+    if (back) {                 // to the first page, as if nothing had been chosen
+      if (s_socket != INVALID_SOCKET) closesocket(s_socket), s_socket = INVALID_SOCKET;
+      for (Peer& p : s_peers) p = {};
+      s_chosen = s_hosting = open = start = false, s_guest_count = 0, all_here = 0;
+      s_error.clear(), s_code.clear(), s_token = random_bits() | 1;
+      continue;
+    }
     if (start && guests()) start_as_host();
     // Few pictures, but a close look at the line: the measured time decides the delay.
-    for (const uint64_t until = host_ns() + kSecond / 20; !s_on && host_ns() < until; host_sleep(500000)) if (open) receive();
+    for (const uint64_t until = host_ns() + kSecond / 60; !s_on && host_ns() < until; host_sleep(500000)) if (open) receive();
   }
-  return true;
+  if (aurora_get_window()) SDL_StopTextInput(aurora_get_window());
+  return s_on;
 }
 
 void ready_for_frame() {

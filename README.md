@@ -64,6 +64,7 @@ VS Battle for two to four friends, with or without computer drivers. Open the se
 2. The others type both and choose "Join".
 3. The host starts when everybody is listed. Everyone moves through the menus together; choose VS Battle.
 
+- A controller is enough: letters appear on the screen for the address and the code. The last address is remembered.
 - Everybody needs the same version of this program, the same region of the game and the same mods.
 - The host's UDP port 7475 has to be reachable: forward it in the router, or use a network such as Tailscale or ZeroTier. At home, the address in the local network is enough.
 - Your buttons count a few frames later than offline, 2 or more depending on the line. The lobby shows how many.
