@@ -544,9 +544,18 @@ bool open_socket() {
       s_error = "\"" + s_address + "\" cannot be found. Is the address right?";
       return false;
     }
-    std::memcpy(&s_peers[0].address.at, found->ai_addr, found->ai_addrlen);
-    s_peers[0].address.size = socklen_t(found->ai_addrlen);
-    s_family = found->ai_family, s_socket = socket(found->ai_family, SOCK_DGRAM, IPPROTO_UDP);
+    // A name can have an IPv6 and an IPv4 address: the first one that this PC has a way to. connect() sends nothing here.
+    const addrinfo* way = found;
+    for (const addrinfo* a = found; a; a = a->ai_next) {
+      const auto probe = socket(a->ai_family, SOCK_DGRAM, IPPROTO_UDP);
+      if (probe == INVALID_SOCKET) continue;
+      const bool reached = connect(probe, a->ai_addr, socklen_t(a->ai_addrlen)) == 0;
+      closesocket(probe);
+      if (reached) { way = a; break; }
+    }
+    std::memcpy(&s_peers[0].address.at, way->ai_addr, way->ai_addrlen);
+    s_peers[0].address.size = socklen_t(way->ai_addrlen);
+    s_family = way->ai_family, s_socket = socket(way->ai_family, SOCK_DGRAM, IPPROTO_UDP);
     freeaddrinfo(found);
     if (s_socket == INVALID_SOCKET) { s_error = "This PC cannot reach that kind of address."; return false; }
   }
@@ -724,7 +733,12 @@ bool lobby() {
   const char* wait_for = std::getenv("FZGX_PLAYERS");           // for tests: the host starts with so many
   uint64_t hello = 0, all_here = 0;
   while (!s_on) {
-    while (!aurora_begin_frame()) {}
+    while (!aurora_begin_frame()) {     // the window is hidden
+      for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; ++e)
+        if (e->type == AURORA_EXIT) port_quit();
+      if (open) look();
+      host_sleep(2000000);
+    }
     const uint64_t now = host_ns();
     if (s_chosen && !open && s_error.empty()) {
       if (s_hosting && s_code.empty()) s_code = new_code();

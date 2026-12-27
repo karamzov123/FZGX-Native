@@ -38,14 +38,15 @@ static s32 next_sample(AXPB *p) {
     if (!p->state) return 0;
     switch (p->addr.format) {
     case ADPCM: {       /* addresses count half bytes; each 8 bytes start with one that holds predictor and scale */
-        s32 nibble, sum;
+        s32 nibble;
+        s64 sum;
         const u16 *a;
         if ((at & 15) == 0) p->adpcm.pred_scale = aram_byte(at >> 1), at += 2;
         nibble = at & 1 ? aram_byte(at >> 1) & 15 : aram_byte(at >> 1) >> 4;
         nibble = (nibble ^ 8) - 8;
         a = p->adpcm.a[p->adpcm.pred_scale >> 4 & 7];
-        sum = (nibble << (p->adpcm.pred_scale & 15)) * 2048 + (s16)a[0] * (s16)p->adpcm.yn1 + (s16)a[1] * (s16)p->adpcm.yn2 + 1024;
-        value = clamp16(sum >> 11);
+        sum = (s64)(nibble * (1 << (p->adpcm.pred_scale & 15))) * 2048 + (s64)(s16)a[0] * (s16)p->adpcm.yn1 + (s64)(s16)a[1] * (s16)p->adpcm.yn2 + 1024;
+        value = clamp16((s32)(sum >> 11));
         break;
     }
     case PCM16:         /* addresses count samples */

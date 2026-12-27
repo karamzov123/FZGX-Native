@@ -143,6 +143,7 @@ void av_disp_set_hw_cull_mode(s32 mode) {
 #include <string>
 #include <vector>
 
+extern "C" { static void handle_events(); }
 namespace {
 bool s_show;            // the game named the picture to show at the next retrace
 unsigned s_frames;
@@ -152,8 +153,13 @@ AuroraReadbackStream s_stream;
 struct Picture { unsigned frame; u32 w, h; };
 std::vector<Picture> s_waiting;
 
+// There is no frame to draw while the window is hidden. The event that brings it back has to be read meanwhile.
 void begin_frame() {
-  while (!aurora_begin_frame()) {}
+  while (!aurora_begin_frame()) {
+    handle_events();
+    if (online::on()) online::beat();
+    host_sleep(2000000);
+  }
 }
 
 void save_pictures() {

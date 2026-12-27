@@ -83,6 +83,8 @@ int main(int argc, char** argv) {
     config.surface.scale = 1;
   }
   aurora_initialize(argc, argv, &config);
+  // exit() would wait forever for threads that still run. Xlib calls it, on whichever thread, when the display goes away.
+  std::atexit([] { std::_Exit(1); });
   if (!std::getenv("FZGX_HEADLESS")) bind_keyboard();
   settings::apply();
   if (together) {
