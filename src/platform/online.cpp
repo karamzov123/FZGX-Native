@@ -94,6 +94,7 @@ Socket s_socket = INVALID_SOCKET;
 int s_family;
 Peer s_peers[kPlayers];         // the host: [1] to [3] are guests. A guest: [0] is the host
 int s_me, s_count = 1, s_delay = 3;
+constexpr uint32_t kMostKept = 600;     // readings of one player
 uint32_t s_token;
 uint64_t s_files;               // what the game's files are, mods included
 uint32_t s_seed;
@@ -324,7 +325,7 @@ void receive_input(Reader& r, Peer& p, int index) {
     for (uint32_t k = 0; k < n; ++k) {
       Pad pad;
       r.bytes(&pad, sizeof pad);
-      if (r.good && from + k == s_players[j].end() && s_players[j].pads.size() < 600) s_players[j].pads.push_back(pad), s_news = true;
+      if (r.good && from + k == s_players[j].end() && s_players[j].pads.size() < kMostKept) s_players[j].pads.push_back(pad), s_news = true;
     }
   }
   const uint32_t number = uint32_t(r.number(4)), sum = uint32_t(r.number(4));
@@ -421,12 +422,15 @@ void look() {                   // several times a second, also while nothing el
   if (s_on) {
     const uint64_t at = host_ns();
     const bool away = at - std::exchange(looked, at) > kSecond;         // this PC itself was busy
+    // First those who confirm nothing: what they lack of others is kept, and full streams would make the others look silent.
+    for (int i = 1; s_hosting && i < s_count; ++i)
+      for (int j = 0; j < s_count; ++j)
+        if (j != i && !s_peers[i].gone && s_players[j].end() - s_peers[i].has[j] > kMostKept * 2 / 3) leave(i);
     for (int i = 0; i < s_count; ++i) {
       Peer& p = s_peers[i];
       if (i == s_me || p.gone) continue;
       if (away || s_players[i].end() > s_read) p.moved = at;
-      const bool deaf = s_hosting && s_players[s_me].end() - p.has[s_me] > 600;
-      if (s_hosting && (deaf || at - p.moved > kGone)) leave(i);
+      if (s_hosting && at - p.moved > kGone) leave(i);
       else if (!s_hosting && at - p.moved > 2 * kGone) stop("The connection to the other players is lost.");
     }
   }
