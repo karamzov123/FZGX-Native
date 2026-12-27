@@ -4,6 +4,7 @@
 
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <cctype>
 #include <aurora/imgui.h>
 #include <cstdio>
 #include <cstdlib>
@@ -13,7 +14,7 @@
 namespace lobby_page {
 std::string address, code;
 namespace {
-enum Row { ROW_HOST, ROW_ADDRESS, ROW_CODE, ROW_JOIN, ROW_START, ROW_BACK };
+enum Row { ROW_HOST, ROW_ADDRESS, ROW_CODE, ROW_JOIN, ROW_START, ROW_COPY, ROW_BACK };
 const char* const kKeys[] = {"1234567890", "abcdefghij", "klmnopqrst", "uvwxyz.-:_"};
 constexpr int kColumns = 10, kLetterRows = 4;
 enum { PASTE, ERASE, DONE, WORDS };     // the row below the letters
@@ -23,11 +24,12 @@ int s_row;
 std::string* s_typing;                  // the letters on the screen write here, when they are shown
 int s_key_x, s_key_y;
 Action s_action;
-View s_view{true, false, false, {}};
+View s_view{true, false, false, {}, {}};
+Uint64 s_copied;
 
 std::vector<Row> rows() {
   if (s_view.first) return {ROW_HOST, ROW_ADDRESS, ROW_CODE, ROW_JOIN, ROW_BACK};
-  if (s_view.hosting) return {ROW_START, ROW_BACK};
+  if (s_view.hosting) return {ROW_START, ROW_COPY, ROW_BACK};
   return {ROW_BACK};
 }
 Row chosen() {
@@ -44,12 +46,22 @@ void type(std::string& to, const char* text) {
 }
 void erase(std::string& from) { if (!from.empty()) from.pop_back(); }
 void paste(std::string& to) {
-  if (char* text = SDL_GetClipboardText()) to.clear(), type(to, text), SDL_free(text);
+  char* const text = SDL_GetClipboardText();
+  if (!text) return;
+  // An invitation has both, with a space between them.
+  std::string first = text;
+  SDL_free(text);
+  while (!first.empty() && std::isspace(static_cast<unsigned char>(first.back()))) first.pop_back();
+  const size_t space = first.find(' ');
+  if (space == std::string::npos) return to.clear(), type(to, first.c_str());
+  address.clear(), type(address, first.substr(0, space).c_str());
+  code.clear(), type(code, first.substr(space + 1).c_str());
 }
 
 void press() {
   const Row row = chosen();
   if (std::string* const text = text_of(row)) s_typing = text, s_key_x = s_key_y = 0;
+  else if (row == ROW_COPY) { if (SDL_SetClipboardText(s_view.invitation.c_str())) s_copied = SDL_GetTicks(); }
   else if (possible(row)) s_action = row == ROW_HOST ? HOST : row == ROW_JOIN ? JOIN : row == ROW_START ? START : BACK;
 }
 void done() { s_typing = nullptr, ++s_row; }
@@ -147,7 +159,7 @@ Action draw(const View& view) {
   const Row now = chosen();
   const auto all = rows();
   for (int i = 0; i < int(all.size()); ++i) {
-    static const char* const names[] = {"Host a game", "Address of the host", "Join code", "Join", "Start the game", "Back"};
+    const char* const names[] = {"Host a game", "Address of the host", "Join code", "Join", "Start the game", s_copied && SDL_GetTicks() - s_copied < 3000 ? "Copied: send it to your friends" : "Copy the invitation", "Back"};
     const bool dim = !possible(all[i]);
     if (ImGui::Selectable(("##" + std::to_string(i)).c_str(), all[i] == now, ImGuiSelectableFlags_AllowOverlap)) s_row = i, s_typing = nullptr, press();
     if (dim) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));

@@ -32,6 +32,7 @@ cp "$here/LICENSE" "$licenses/fzgx-native.txt"
 cp "$here/extern/aurora/LICENSE" "$licenses/aurora.txt"
 cp "$here"/docs/licenses/*.txt "$licenses/"
 cp "$python/lib/python3.14/LICENSE.txt" "$licenses/python.txt"
+cp "$build/_deps/miniupnpc-src/miniupnpc/LICENSE" "$licenses/miniupnpc.txt"
 for folder in "$build"/_deps/*-src; do
     text=$(find "$folder" -maxdepth 1 -iname 'LICENSE*' -o -maxdepth 1 -name COPYING | grep -v APACHE | sort | tail -1)
     [ -z "$text" ] || cp "$text" "$licenses/$(basename "$folder" -src).txt"

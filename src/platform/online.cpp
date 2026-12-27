@@ -11,6 +11,7 @@
 #include "menu.hpp"
 #include "host.h"
 #include "lobby_page.hpp"
+#include "router.hpp"
 #include "settings.hpp"
 #include "touch.hpp"
 
@@ -137,7 +138,7 @@ uint32_t s_late_for[kPlayers];  // how often the game here waited for each playe
 Spare s_spare[kPlayers];
 int s_device;                   // the controller here that is used
 
-const char* version() { return FZGX_REVISION " " FZGX_REGION; }
+const char* version() { return FZGX_RULES " " FZGX_REGION; }
 
 // ---- packets ----
 struct Writer {
@@ -743,6 +744,7 @@ bool lobby() {
     if (s_chosen && !open && s_error.empty()) {
       if (s_hosting && s_code.empty()) s_code = new_code();
       s_peers[0].used = s_hosting, open = open_socket();
+      if (s_hosting && open) router::open(std::getenv("FZGX_PORT") ? std::atoi(std::getenv("FZGX_PORT")) : kPort);
       if (s_hosting && open) std::printf("online: the join code is %s\n", s_code.c_str());
     }
     if (open) {
@@ -765,12 +767,22 @@ bool lobby() {
       if (wait_for && s_hosting && guests() + 1 >= std::atoi(wait_for)) all_here = all_here ? all_here : now;
       if (all_here && now - all_here > 2 * kSecond) start = true;
     }
-    lobby_page::View view{!s_chosen && s_error.empty(), s_hosting && s_error.empty() && guests() > 0, s_hosting && s_error.empty(), {}};
+    lobby_page::View view{!s_chosen && s_error.empty(), s_hosting && s_error.empty() && guests() > 0, s_hosting && s_error.empty(), {}, {}};
     const auto say = [&](const std::string& line) { view.lines.push_back(line); };
     if (!s_error.empty()) say(s_error);
     else if (!s_chosen) say("VS Battle for two to four friends. One is the host; the others join with the host's address and code.");
     else if (s_hosting) {
-      say(std::string("Your friends join with your address. The port is ") + (std::getenv("FZGX_PORT") ? std::getenv("FZGX_PORT") : "7475") + ", UDP.");
+      const std::string port = std::getenv("FZGX_PORT") ? std::getenv("FZGX_PORT") : std::to_string(kPort);
+      view.invitation = router::state() == router::OPEN ? router::address() + " " + s_code : s_code;
+      switch (router::state()) {
+      case router::OPEN: say("Your address: " + router::address()); break;
+      case router::ASKING: say("Asking your router to let your friends in ..."); break;
+      case router::SHARED:
+        say("Your internet provider shares your address with other homes, so friends cannot reach this PC. Let another one of you be the host. At home it works.");
+        break;
+      default:
+        say("Your router did not open the port by itself. For friends elsewhere, open UDP port " + port + " to this PC in the router, and give them your address. At home it works as it is.");
+      }
       say("Join code: " + s_code), say("Player 1: you");
       for (int i = 1; i < kPlayers; ++i)
         say("Player " + std::to_string(i + 1) + ": " + (s_peers[i].used ? std::to_string(std::lround(s_peers[i].trip)) + " ms" : "nobody yet"));
@@ -799,11 +811,13 @@ bool lobby() {
     out |= closed;
     if (std::getenv("FZGX_HEADLESS") && !s_error.empty()) std::fprintf(stderr, "online: %s\n", s_error.c_str()), out = closed = true;
     if ((out || back) && open) tell_all(LEFT);
+    if (out) router::close();
     if (closed) port_quit();
     if (out) break;
     if (back) {                 // to the first page, as if nothing had been chosen
       if (s_socket != INVALID_SOCKET) closesocket(s_socket), s_socket = INVALID_SOCKET;
       for (Peer& p : s_peers) p = {};
+      router::close();
       s_chosen = s_hosting = open = start = false, s_guest_count = 0, all_here = 0;
       s_error.clear(), s_code.clear(), s_token = random_bits() | 1;
       continue;
@@ -886,7 +900,7 @@ void restart(bool online) {
   std::_Exit(0);
 }
 
-void quit() { if (s_on) tell_all(LEFT), s_on = false; }
+void quit() { if (s_on) tell_all(LEFT), s_on = false, router::close(); }
 } // namespace online
 
 extern "C" {

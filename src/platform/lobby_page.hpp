@@ -12,6 +12,7 @@ struct View {
   bool can_start;                       // the host, when somebody is there
   bool hosting;
   std::vector<std::string> lines;       // what there is to say
+  std::string invitation;               // the host: address and code, for the friends
 };
 extern std::string address, code;       // what the player typed
 

@@ -48,5 +48,6 @@ for folder in "${DEPS:-$build/_deps}"/*-src; do
   done
 done
 for text in "$PYTHON/LICENSE.txt" "$PYTHON"/lib/python3.*/LICENSE.txt; do if [ -f "$text" ]; then cp "$text" "$out/licenses/python.txt"; fi; done
+cp "${DEPS:-$build/_deps}/miniupnpc-src/miniupnpc/LICENSE" "$out/licenses/miniupnpc.txt"
 [ -f "$out/licenses/python.txt" ] || { echo "Python's license is missing"; exit 1; }
 find "$top" -type f | wc -l

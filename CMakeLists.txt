@@ -200,23 +200,39 @@ if(ANDROID)
 else()
   add_executable(fzgx)
 endif()
-target_sources(fzgx PRIVATE src/platform/main.cpp src/platform/online.cpp src/platform/first_start.cpp src/platform/game_files.cpp src/platform/settings.cpp src/platform/menu.cpp src/platform/lobby_page.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/touch.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> $<TARGET_OBJECTS:host> ${MODULE_OBJECTS})
+target_sources(fzgx PRIVATE src/platform/main.cpp src/platform/online.cpp src/platform/router.cpp src/platform/first_start.cpp src/platform/game_files.cpp src/platform/settings.cpp src/platform/menu.cpp src/platform/lobby_page.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/touch.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> $<TARGET_OBJECTS:host> ${MODULE_OBJECTS})
 target_compile_definitions(fzgx PRIVATE FZGX_SOURCE_DIR="${CMAKE_SOURCE_DIR}" FZGX_REGION="${FZGX_REGION}")
-# Players online need the same version.
-find_package(Git QUIET)
-set(_revision unknown)
-if(GIT_FOUND)
-  execute_process(COMMAND ${GIT_EXECUTABLE} rev-parse --short=12 HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    OUTPUT_VARIABLE _revision OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-  # Git writes a line there with every change of the commit: the next build then asks again.
-  execute_process(COMMAND ${GIT_EXECUTABLE} rev-parse --git-path logs/HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    OUTPUT_VARIABLE _log OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-  get_filename_component(_log "${_log}" ABSOLUTE BASE_DIR ${CMAKE_SOURCE_DIR})
-  if(EXISTS "${_log}" AND NOT IS_DIRECTORY "${_log}")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_log}")
-  endif()
-endif()
-set_source_files_properties(src/platform/online.cpp PROPERTIES COMPILE_DEFINITIONS FZGX_REVISION="${_revision}")
+# Players online need games that do the same, which is so when these files are the same; the rest of the port may differ. Raise the first
+# number when something else changes how a race goes: a flag of the compiler, or how tools/import_disc.py writes a file.
+set(_rules 1)
+file(GLOB_RECURSE _files RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS ${FZGX}/src/*.c ${FZGX}/src/*.h ${FZGX}/include/*.h ${FZGX}/include/*.inc src/platform/*_prefix.h)
+foreach(_f os disc modules game stubs sound card music)
+  list(APPEND _files src/platform/${_f}.c)
+endforeach()
+list(SORT _files)
+foreach(_f IN LISTS _files)
+  file(SHA256 ${CMAKE_SOURCE_DIR}/${_f} _sum)
+  string(APPEND _rules "${_f} ${_sum}\n")
+endforeach()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_files})
+string(SHA256 _rules "${_rules}")
+string(SUBSTRING ${_rules} 0 12 _rules)
+message(STATUS "Online play: rules ${_rules}")
+set_source_files_properties(src/platform/online.cpp PROPERTIES COMPILE_DEFINITIONS FZGX_RULES="${_rules}")
+# The host's router opens a port for the others.
+include(FetchContent)
+foreach(_o UPNPC_BUILD_SHARED UPNPC_BUILD_TESTS UPNPC_BUILD_SAMPLE)
+  set(${_o} OFF CACHE BOOL "" FORCE)
+endforeach()
+set(UPNPC_NO_INSTALL ON CACHE BOOL "" FORCE)
+FetchContent_Declare(miniupnpc
+  URL https://github.com/miniupnp/miniupnp/archive/refs/tags/miniupnpc_2_3_5.tar.gz
+  URL_HASH SHA256=62858cfe25077481f53c54de51006f0e4eeb4528ddc81396d5fd37d5b664c9e2
+  SOURCE_SUBDIR miniupnpc
+  DOWNLOAD_EXTRACT_TIMESTAMP FALSE
+  EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(miniupnpc)
+target_link_libraries(fzgx PRIVATE libminiupnpc-static)
 if(WIN32)
   target_link_libraries(fzgx PRIVATE ws2_32)
 endif()
