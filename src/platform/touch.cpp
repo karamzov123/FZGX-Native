@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <aurora/imgui.h>
+#include <cfloat>
 #include <cmath>
 #include <map>
 
@@ -60,11 +61,26 @@ void hide() {
   if (s_fingers.empty()) s_shown = false;
 }
 
+void click(const SDL_Event& e) {        // Aurora tells ImGui nothing of fingers
+  static SDL_FingerID first;
+  static bool down;
+  if (!ImGui::GetCurrentContext()) return;
+  ImGuiIO& io = ImGui::GetIO();
+  const bool starts = e.type == SDL_EVENT_FINGER_DOWN && !down, ends = e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_FINGER_CANCELED;
+  if (!starts && !(down && (ends || e.type == SDL_EVENT_FINGER_MOTION) && e.tfinger.fingerID == first)) return;
+  io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+  io.AddMousePosEvent(e.tfinger.x * io.DisplaySize.x, e.tfinger.y * io.DisplaySize.y);
+  if (starts) first = e.tfinger.fingerID;
+  if (starts || ends) io.AddMouseButtonEvent(0, down = starts);
+  if (ends) io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);            // it points at nothing any more
+}
+
 void event(const SDL_Event& e) {
   if (e.type != SDL_EVENT_FINGER_DOWN && e.type != SDL_EVENT_FINGER_MOTION && e.type != SDL_EVENT_FINGER_UP && e.type != SDL_EVENT_FINGER_CANCELED) return;
   if (!ImGui::GetCurrentContext()) return;
+  if (menu::is_open()) click(e);
   if (e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_FINGER_CANCELED) { s_fingers.erase(e.tfinger.fingerID); return; }
-  if (menu::is_open()) return;          // it takes a touch as a click
+  if (menu::is_open()) return;
   Finger now{e.tfinger.x * width(), e.tfinger.y, 0, false};
   if (e.type == SDL_EVENT_FINGER_MOTION) {
     if (const auto old = s_fingers.find(e.tfinger.fingerID); old != s_fingers.end()) old->second.x = now.x, old->second.y = now.y;

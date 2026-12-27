@@ -10,6 +10,7 @@
 #include "host.h"
 #include "lobby_page.hpp"
 #include "settings.hpp"
+#include "touch.hpp"
 
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -685,7 +686,7 @@ bool lobby() {
     aurora_end_frame();
     for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; ++e) {
       closed |= e->type == AURORA_EXIT;
-      if (e->type == AURORA_SDL_EVENT) lobby_page::event(e->sdl);
+      if (e->type == AURORA_SDL_EVENT) lobby_page::event(e->sdl), touch::click(e->sdl);
     }
     PADStatus four[4] = {};
     port_lobby_pads(four);
