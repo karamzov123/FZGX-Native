@@ -3,6 +3,7 @@
 // theirs to the host, which passes everybody's on; a PC that lacks somebody's next reading waits. Packets are UDP and may get lost: each
 // one repeats everything that the other side has not confirmed yet.
 #include "online.hpp"
+#include "menu.hpp"
 #include "host.h"
 #include "settings.hpp"
 
@@ -644,7 +645,7 @@ bool lobby() {
     if (ImGui::GetCurrentContext() && ImGui::GetFrameCount()) {
       const ImVec2 size = ImGui::GetIO().DisplaySize;
       const float unit = size.y / 720.f;
-      ImGui::GetIO().FontGlobalScale = unit * 0.85f;
+      menu::text_size(22 * unit);
       ImGui::SetNextWindowPos({size.x / 2, size.y / 2}, 0, {0.5f, 0.5f});
       ImGui::SetNextWindowSize({640 * unit, 0});
       ImGui::Begin("lobby", nullptr, plain());

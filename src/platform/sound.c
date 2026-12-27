@@ -242,6 +242,12 @@ int port_sound_commands_full(void) {
     return started && frame_callback && sound_ax_update_is_enabled && sndState && sndState->ready == 1 && sndState->inCount >= 48;
 }
 
+/* The menu can open before the game has started its sound. */
+void sound_se_play_always(u32 se_id);
+void port_menu_sound(u32 command) {
+    if (sndState && sndState->ready == 1 && sndState->inCount < 48) sound_se_play_always(command);
+}
+
 /* Every 5 ms: __AXOutNewFrame. */
 void port_sound_frame(void) {
     if (!started) return;

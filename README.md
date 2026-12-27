@@ -58,7 +58,7 @@ This is a prerelease: please [report](https://github.com/karamzov123/fzero-gx-pc
 
 ## Online play
 
-VS Battle for two to four friends, with or without computer drivers. Open the settings (**F1**) and choose "Play online".
+VS Battle for two to four friends, with or without computer drivers. Open the settings (**F1**), turn to the page "Online" and choose "Play online".
 
 1. One player chooses "Host a game" and gives the others their address and the join code that the lobby shows.
 2. The others type both and choose "Join".
@@ -95,18 +95,30 @@ This is new: it was tried with the game's own courses in each other's places. If
 
 ## Settings
 
-| | |
+**F1**, or Z and Start together. L and R turn the pages, up and down choose, left and right change. The mouse works too.
+
+| Picture | |
 |---|---|
 | Picture shape | Fills the window by default, also on very wide screens. 16:9 is the game's own wide mode; other wide shapes show more or less at the sides |
 | Resolution | The window's, or 1 to 6 times the console's |
-| Frame rate | 30 to 240 fps, or the display's. The game always runs at 60 steps a second; above 60 fps, frames in between are drawn, which adds up to 1/60 second of delay. With vertical sync on, the display's rate is the limit. When the graphics card cannot keep up, the added frames are left out so that the game does not slow down |
 | Antialiasing | Draws at least four times the window's pixels |
+| Distant textures | How sharp the road stays far ahead, from the next start on |
 | Screen filter | Area scaling, scanlines, CRT |
-| Volume | |
 | Texture pack | Uses the pictures in `~/.local/share/fzgx/textures`: `.png` or `.dds` files with the names Dolphin's packs have. Started with `FZGX_DUMP_TEXTURES=1`, the game writes its own ones to `texture_dumps` beside it |
-| Mods | Uses the folders in `mods` (see [Mods and custom tracks](#mods-and-custom-tracks)), from the next start on |
+
+| Speed | |
+|---|---|
+| Frame rate | 30 to 240 fps, or the display's. The game always runs at 60 steps a second; above 60 fps, frames in between are drawn, which adds up to 1/60 second of delay. With vertical sync on, the display's rate is the limit. When the graphics card cannot keep up, the added frames are left out so that the game does not slow down |
+
+| Game | |
+|---|---|
 | Unlock all | Every cup, course, machine, part, tune and Story chapter can be chosen. The save is not changed |
-| Buttons and sticks | New buttons or keys for each player, dead zone of the sticks, strength of the rumble |
+| Mods | Uses the folders in `mods` (see [Mods and custom tracks](#mods-and-custom-tracks)), from the next start on |
+
+| Controls | |
+|---|---|
+| Buttons | New buttons or keys for each player |
+| Feel | Dead zone of the sticks, strength of the rumble |
 
 They are saved in `~/.local/share/fzgx/settings.txt`.
 

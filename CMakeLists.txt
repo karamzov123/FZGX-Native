@@ -178,8 +178,14 @@ foreach(_m car_colchg customize interview movie movie_module option pilotpoint p
 endforeach()
 
 set_source_files_properties(src/platform/smooth.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/extern/aurora/lib)
-add_executable(fzgx src/platform/main.cpp src/platform/online.cpp src/platform/first_start.cpp src/platform/settings.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> $<TARGET_OBJECTS:host> ${MODULE_OBJECTS})
+add_executable(fzgx src/platform/main.cpp src/platform/online.cpp src/platform/first_start.cpp src/platform/settings.cpp src/platform/menu.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> $<TARGET_OBJECTS:host> ${MODULE_OBJECTS})
 target_compile_definitions(fzgx PRIVATE FZGX_SOURCE_DIR="${CMAKE_SOURCE_DIR}" FZGX_REGION="${FZGX_REGION}")
+# The menu's font comes with Dear ImGui.
+FetchContent_GetProperties(imgui)
+file(READ ${imgui_SOURCE_DIR}/misc/fonts/Roboto-Medium.ttf _font HEX)
+string(REGEX REPLACE "(..)" "0x\\1," _font "${_font}")
+file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/font/menu_font.h CONTENT "static const unsigned char kFont[] = {${_font}};\n")
+set_source_files_properties(src/platform/menu.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_BINARY_DIR}/font)
 # Players online need the same version.
 find_package(Git QUIET)
 set(_revision unknown)

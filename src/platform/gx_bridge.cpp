@@ -9,6 +9,7 @@
 #include "dolphin/gx/__gx.h"
 #include "host.h"
 #include "online.hpp"
+#include "menu.hpp"
 #include "settings.hpp"
 #include "smooth.hpp"
 #include "gfx/texture.hpp"
@@ -201,7 +202,7 @@ void port_quit() {
 static void handle_events() {
   for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; ++e) {
     if (e->type == AURORA_EXIT) port_quit();
-    if (e->type == AURORA_SDL_EVENT) settings::event(e->sdl);
+    if (e->type == AURORA_SDL_EVENT) settings::event(e->sdl), menu::event(e->sdl);
   }
   settings::follow_window();
 }
@@ -243,13 +244,13 @@ int port_show_frame() {
   if (s_picture_every) save_pictures();
   if (picture) take_picture(s_frames);
   aurora_enable_present(more >= 0);
-  settings::draw();
+  menu::draw();
   smooth::wait(0);
   aurora_end_frame();
   handle_events();
   for (int i = 1; i <= more; ++i) {
     begin_frame();
-    settings::draw();
+    menu::draw();
     if (smooth::draw_again(i)) {
       if (picture) take_picture(s_frames + i * 100000);        // named by which picture of the frame it is
       smooth::wait(i);
@@ -406,7 +407,7 @@ u32 port_PADRead(u8* out) {
     while (*keys == ' ') ++keys;
   }
   if (scripted(status[0], 0)) for (int i = 1; i < 4; ++i) if (!scripted(status[i], i)) status[i].err = -1;
-  settings::pads(status);
+  menu::pads(status);
   online::pads(status);
   for (int i = 0; i < 4; ++i) {
     std::memcpy(out + i * kPadSize, &status[i], kPadSize);

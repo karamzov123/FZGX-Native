@@ -1,0 +1,15 @@
+// The menu over the game (F1, or Z and Start together): pages of settings, the buttons, and the way to online play.
+#pragma once
+#include <aurora/aurora.h>
+#include <aurora/event.h>
+#include <dolphin/pad.h>
+
+namespace menu {
+void load_font(const AuroraWindowSize* size);   // Aurora calls it when ImGui starts
+void text_size(float pixels);                   // of what ImGui writes from now on
+void show_hint();                               // for the first seconds: how to open the menu
+bool is_open();
+void event(const SDL_Event& event);
+void pads(PADStatus* four);                     // the menu takes the controllers while it is open
+void draw();                                    // into the frame that is about to be shown
+} // namespace menu
