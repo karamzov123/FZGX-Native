@@ -1,14 +1,14 @@
 <div align="center">
 
-# F-Zero GX for PC
+# F-Zero GX Native
 
-**The GameCube's fastest racer as a native program for Windows and Linux. No emulator.**
+**The GameCube's fastest racer as a native program for Windows, Linux and Android. No emulator.**
 
-[![Build](https://github.com/karamzov123/fzero-gx-pc/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/karamzov123/fzero-gx-pc/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/karamzov123/fzero-gx-pc?include_prereleases&label=download&color=e60033)](https://github.com/karamzov123/fzero-gx-pc/releases)
-![Windows and Linux](https://img.shields.io/badge/runs%20on-Windows%20%7C%20Linux-2b6cb0)
+[![Build](https://github.com/karamzov123/fzgx-native/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/karamzov123/fzgx-native/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/karamzov123/fzgx-native?include_prereleases&label=download&color=e60033)](https://github.com/karamzov123/fzgx-native/releases)
+![Windows, Linux and Android](https://img.shields.io/badge/runs%20on-Windows%20%7C%20Linux%20%7C%20Android-2b6cb0)
 
-[Download](https://github.com/karamzov123/fzero-gx-pc/releases) · [Quick start](#quick-start) · [Online play](#online-play) · [Mods](#mods-and-custom-tracks) · [Controls](#controls) · [Build it](#build-it-yourself) · [Android](docs/ANDROID.md)
+[Download](https://github.com/karamzov123/fzgx-native/releases) · [Quick start](#quick-start) · [Online play](#online-play) · [Mods](#mods-and-custom-tracks) · [Controls](#controls) · [Build it](#build-it-yourself) · [Android](docs/ANDROID.md)
 
 <img src="docs/pictures/aeropolis.jpg" width="100%" alt="The Red Gazelle leans into a bend in Aeropolis at 1070 km/h">
 
@@ -16,7 +16,7 @@
 
 </div>
 
-This is the real game, compiled for your PC from its [complete decompilation](https://github.com/karamzov123/fzero-gx-decomp), with
+This is the real game, compiled for your PC or Android device from its [complete decompilation](https://github.com/karamzov123/fzero-gx-decomp), with
 [Aurora](https://github.com/encounter/aurora) for graphics, windows and controllers.
 
 - Up to 240 fps
@@ -31,14 +31,16 @@ This is the real game, compiled for your PC from its [complete decompilation](ht
 - Optional unlock of all content, without changing your save
 - Saves in the console's own format
 - USA, European and Japanese versions
-- [Android](docs/ANDROID.md), with on-screen buttons
+- On-screen buttons on Android
 
 > [!IMPORTANT]
 > No game data is in this repository or its downloads. You need your own copy of the disc: USA (`GFZE01`), Europe (`GFZP01`) or Japan (`GFZJ01`).
 
 ## Quick start
 
-1. Get the package for your system from the [releases](https://github.com/karamzov123/fzero-gx-pc/releases) and unpack it. The Linux one also needs Python 3.
+On Android, follow [its own page](docs/ANDROID.md#quick-start). On Windows and Linux:
+
+1. Get the package for your system from the [releases](https://github.com/karamzov123/fzgx-native/releases) and unpack it. The Linux one also needs Python 3.
 2. Start `fzgx`, or `fzgx-europe` or `fzgx-japan` for a disc of that region.
 3. Choose your disc image (`.iso` or `.rvz`). Its files are prepared once, which takes a few seconds and 1.6 GB.
 
@@ -46,7 +48,7 @@ This is the real game, compiled for your PC from its [complete decompilation](ht
 
 ## How far it is
 
-This is a prerelease: please [report](https://github.com/karamzov123/fzero-gx-pc/issues) what goes wrong.
+This is a prerelease: please [report](https://github.com/karamzov123/fzgx-native/issues) what goes wrong.
 
 | | |
 |---|---|
@@ -154,7 +156,7 @@ A folder `card_b` next to it is a card in slot B. `FZGX_SAVES` names another pla
 Needs a C and C++ compiler, CMake 3.25, Ninja and Python 3.
 
 ```sh
-git clone https://github.com/karamzov123/fzero-gx-pc.git && cd fzero-gx-pc
+git clone https://github.com/karamzov123/fzgx-native.git && cd fzgx-native
 git submodule update --init --recursive
 cmake -S . -B build/dev -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
 ninja -C build/dev fzgx

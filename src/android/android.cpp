@@ -9,7 +9,7 @@
 
 namespace android {
 std::string folder() {
-  const char* const outside = SDL_GetAndroidExternalStoragePath();        // Android/data/org.fzgxpc.game/files: a PC can reach it
+  const char* const outside = SDL_GetAndroidExternalStoragePath();        // Android/data/org.fzgxnative.game/files: a PC can reach it
   return std::string(outside ? outside : SDL_GetAndroidInternalStoragePath()) + "/";
 }
 

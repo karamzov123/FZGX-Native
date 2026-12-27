@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.fzgxpc.game">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.fzgxnative.game">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
     <uses-feature android:name="android.hardware.vulkan.version" android:version="0x00401000" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -9,7 +9,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <application android:label="F-Zero GX" android:icon="@mipmap/icon" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:appCategory="game"
         android:hasFragileUserData="true" android:allowBackup="false" android:extractNativeLibs="true" android:enableOnBackInvokedCallback="false">
-        <activity android:name="org.fzgxpc.GameActivity" android:exported="true" android:launchMode="singleTask"
+        <activity android:name="org.fzgxnative.GameActivity" android:exported="true" android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape" android:alwaysRetainTaskState="true" android:preferMinimalPostProcessing="true"
             android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|density|keyboard|keyboardHidden|navigation">
             <intent-filter>

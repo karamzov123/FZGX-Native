@@ -1,6 +1,6 @@
 [submodule "extern/aurora"]
 	path = extern/aurora
-	url = https://github.com/karamzov123/fzero-gx-pc.git
+	url = https://github.com/karamzov123/fzgx-native.git
 	branch = aurora
 [submodule "extern/fzgx"]
 	path = extern/fzgx

@@ -28,7 +28,7 @@ cp "$here"/extern/fzgx/tools/consolidate/{hostconv,hostmodel_convert}.py "$app/e
 for name in _struct _json _random _bisect fcntl math select zlib; do cp "$python/lib/python3.14/lib-dynload/$name".*.so "$app/lib/python3.14/lib-dynload/"; done
 licenses=$work/assets/licenses
 mkdir "$licenses"
-cp "$here/LICENSE" "$licenses/fzero-gx-pc.txt"
+cp "$here/LICENSE" "$licenses/fzgx-native.txt"
 cp "$here/extern/aurora/LICENSE" "$licenses/aurora.txt"
 cp "$here"/docs/licenses/*.txt "$licenses/"
 cp "$python/lib/python3.14/LICENSE.txt" "$licenses/python.txt"

@@ -1,4 +1,4 @@
-package org.fzgxpc;
+package org.fzgxnative;
 
 import android.content.Context;
 import android.content.Intent;
