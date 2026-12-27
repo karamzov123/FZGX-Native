@@ -31,7 +31,7 @@ This is the real game, compiled for your PC from its [complete decompilation](ht
 - Optional unlock of all content, without changing your save
 - Saves in the console's own format
 - USA, European and Japanese versions
-- [Android](docs/ANDROID.md), with on-screen buttons: build it yourself for now
+- [Android](docs/ANDROID.md), with on-screen buttons
 
 > [!IMPORTANT]
 > No game data is in this repository or its downloads. You need your own copy of the disc: USA (`GFZE01`), Europe (`GFZP01`) or Japan (`GFZJ01`).

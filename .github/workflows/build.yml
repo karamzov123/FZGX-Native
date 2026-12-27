@@ -11,6 +11,9 @@ env:
   MINGW_SHA256: 7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be
   PYTHON_VERSION: 3.13.9
   PYTHON_SHA256: 91d828c2da3a029b41699e918674a0cb379c02cf20dab9c501306885f837402a
+  ANDROID_PYTHON_VERSION: 3.14.11
+  ANDROID_PYTHON_SHA256: 7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4
+  NDK: 28.2.13676358
 jobs:
   linux:
     runs-on: ubuntu-24.04
@@ -49,6 +52,23 @@ jobs:
       - run: PYTHON=/tmp/python STRIP=/tmp/mingw/bin/llvm-strip DEPS=out-deps tools/package.sh out fzero-gx-pc-windows && zip -qr fzero-gx-pc-windows.zip fzero-gx-pc-windows
       - uses: actions/upload-artifact@v7
         with: {name: windows, path: fzero-gx-pc-windows.zip}
+  # only that it builds: the app of a release is signed with a key that is not on GitHub
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with: {submodules: true}
+      - name: Compiler and Python
+        run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build
+          rustup target add aarch64-linux-android
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" "build-tools;36.0.0" "platforms;android-36" > /dev/null
+          curl -sSfLo python.tar.gz https://www.python.org/ftp/python/$ANDROID_PYTHON_VERSION/python-$ANDROID_PYTHON_VERSION-aarch64-linux-android.tar.gz
+          echo "$ANDROID_PYTHON_SHA256  python.tar.gz" | sha256sum -c
+          mkdir /tmp/python && tar -xf python.tar.gz -C /tmp/python
+      - run: cmake -B out -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DCMAKE_TOOLCHAIN_FILE=$ANDROID_HOME/ndk/$NDK/build/cmake/android.toolchain.cmake
+      - run: cmake --build out --target fzgx loader python
+      - run: PYTHON=/tmp/python/prefix tools/package_android.sh out fzgx.apk && ls -l fzgx.apk
   windows-start:
     needs: windows
     runs-on: windows-latest

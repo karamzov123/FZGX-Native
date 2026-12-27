@@ -7,9 +7,9 @@
 **The GameCube's fastest racer as a native app for handhelds, phones and tablets. No emulator.**
 
 ![Android 10 or later](https://img.shields.io/badge/runs%20on-Android%2010%2B%20%7C%2064--bit%20ARM-2b6cb0)
-![Prerelease](https://img.shields.io/badge/state-prerelease-e60033)
+[![Release](https://img.shields.io/github/v/release/karamzov123/fzero-gx-pc?include_prereleases&label=download&color=e60033)](https://github.com/karamzov123/fzero-gx-pc/releases)
 
-[Quick start](#quick-start) · [Online play](#online-play) · [Controls](#controls) · [Settings](#settings) · [Files and saves](#files-and-saves) · [Build it](#build-it-yourself) · [The PC version](../README.md)
+[Download](https://github.com/karamzov123/fzero-gx-pc/releases) · [Quick start](#quick-start) · [Online play](#online-play) · [Controls](#controls) · [Settings](#settings) · [Files and saves](#files-and-saves) · [Build it](#build-it-yourself) · [The PC version](../README.md)
 
 <img src="pictures/android-touch.jpg" width="100%" alt="The Blue Falcon in Casino Palace with the on-screen buttons">
 
@@ -34,11 +34,12 @@ This is the real game, compiled for your device from its [complete decompilation
 
 ## Quick start
 
-There is no download yet: [build the app](#build-it-yourself) and install it. It needs Android 10, a 64-bit ARM processor, Vulkan 1.1 and 1.6 GB of space.
+It needs Android 10, a 64-bit ARM processor, Vulkan 1.1 and 1.6 GB of space.
 
-1. Copy your disc image (`.iso`, `.gcm` or `.rvz`) to the device.
-2. Start the app and choose the image. Its files are prepared once, which takes about a minute. The image is not needed after that.
-3. Play. Z and Start together open the settings, or touch the screen and then the button with three lines.
+1. Download `fzero-gx-android.apk` from [Releases](https://github.com/karamzov123/fzero-gx-pc/releases) on the device and open it. Android asks once whether your browser may install apps.
+2. Copy your disc image (`.iso`, `.gcm` or `.rvz`) to the device.
+3. Start the app and choose the image. Its files are prepared once, which takes about a minute. The image is not needed after that.
+4. Play. Z and Start together open the settings, or touch the screen and then the button with three lines.
 
 ## How far it is
 
@@ -105,7 +106,7 @@ On Linux, with CMake 3.25, Ninja, Python 3, a JDK (17 or later), `zip`, Rust wit
 build tools and NDK 28.2. The app also carries Python for Android: unpack [python.org's download](https://www.python.org/downloads/android/) for aarch64, version 3.14.
 
 ```sh
-git clone -b android https://github.com/karamzov123/fzero-gx-pc.git && cd fzero-gx-pc
+git clone https://github.com/karamzov123/fzero-gx-pc.git && cd fzero-gx-pc
 git submodule update --init --recursive
 export ANDROID_HOME=~/Android/Sdk
 cmake -S . -B build/android -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 \
@@ -116,7 +117,7 @@ $ANDROID_HOME/platform-tools/adb install -r fzgx.apk
 ```
 
 Without a key of your own (`KEYSTORE`, `KEYSTORE_PASS`), the script makes one for tests in the build folder. Keep it: Android installs a new version over the
-old one only with the same key. [DESIGN.md](DESIGN.md) says how the app works.
+old one only with the same key. For the same reason your own build does not install over a release: copy `card_a`, then remove the other app first. [DESIGN.md](DESIGN.md) says how the app works.
 
 ## License
 
