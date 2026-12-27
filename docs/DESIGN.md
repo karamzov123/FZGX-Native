@@ -1,4 +1,4 @@
-# F-Zero GX Native: design
+# FZGX-Native: design
 
 Approved by the owner on 2026-12-25.
 

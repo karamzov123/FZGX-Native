@@ -1,14 +1,14 @@
 <div align="center">
 
-# F-Zero GX Native
+# FZGX-Native
 
-**The GameCube's fastest racer as a native program for Windows, Linux and Android. No emulator.**
+**F-Zero GX, the GameCube's fastest racer, as a native program for Windows, Linux and Android. No emulator.**
 
-[![Build](https://github.com/karamzov123/fzgx-native/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/karamzov123/fzgx-native/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/karamzov123/fzgx-native?include_prereleases&label=download&color=e60033)](https://github.com/karamzov123/fzgx-native/releases)
+[![Build](https://github.com/karamzov123/FZGX-Native/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/karamzov123/FZGX-Native/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/karamzov123/FZGX-Native?include_prereleases&label=download&color=e60033)](https://github.com/karamzov123/FZGX-Native/releases)
 ![Windows, Linux and Android](https://img.shields.io/badge/runs%20on-Windows%20%7C%20Linux%20%7C%20Android-2b6cb0)
 
-[Download](https://github.com/karamzov123/fzgx-native/releases) · [Quick start](#quick-start) · [Online play](#online-play) · [Mods](#mods-and-custom-tracks) · [Controls](#controls) · [Build it](#build-it-yourself) · [Android](docs/ANDROID.md)
+[Download](https://github.com/karamzov123/FZGX-Native/releases) · [Quick start](#quick-start) · [Online play](#online-play) · [Mods](#mods-and-custom-tracks) · [Controls](#controls) · [Build it](#build-it-yourself) · [Android](docs/ANDROID.md)
 
 <img src="docs/pictures/aeropolis.jpg" width="100%" alt="The Red Gazelle leans into a bend in Aeropolis at 1070 km/h">
 
@@ -40,7 +40,7 @@ This is the real game, compiled for your PC or Android device from its [complete
 
 On Android, follow [its own page](docs/ANDROID.md#quick-start). On Windows and Linux:
 
-1. Get the package for your system from the [releases](https://github.com/karamzov123/fzgx-native/releases) and unpack it.
+1. Get the package for your system from the [releases](https://github.com/karamzov123/FZGX-Native/releases) and unpack it.
 2. Start `make-fzero-gx` and choose your disc image (`.iso` or `.rvz`), or drop it on the window. It sees which region it is.
 3. Choose where to put the game. It gets a folder of its own there, 1.7 GB, with everything in it. Start `F-Zero GX` in that folder.
 
@@ -52,7 +52,7 @@ come from version 0.1.5 or older, your saves are found, and the folders `disc`, 
 
 ## How far it is
 
-This is a prerelease: please [report](https://github.com/karamzov123/fzgx-native/issues) what goes wrong.
+This is a prerelease: please [report](https://github.com/karamzov123/FZGX-Native/issues) what goes wrong.
 
 | | |
 |---|---|
@@ -160,7 +160,7 @@ A folder `card_b` next to it is a card in slot B. `FZGX_SAVES` names another pla
 Needs a C and C++ compiler, CMake 3.25, Ninja and Python 3. `tools/package.sh` makes the download with `make-fzero-gx` (target `maker`) from it.
 
 ```sh
-git clone https://github.com/karamzov123/fzgx-native.git && cd fzgx-native
+git clone https://github.com/karamzov123/FZGX-Native.git && cd FZGX-Native
 git submodule update --init --recursive
 cmake -S . -B build/dev -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
 ninja -C build/dev fzgx

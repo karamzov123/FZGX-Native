@@ -2,14 +2,14 @@
 
 <img src="pictures/icon.svg" width="112" alt="GX">
 
-# F-Zero GX Native for Android
+# FZGX-Native for Android
 
-**The GameCube's fastest racer as a native app for handhelds, phones and tablets. No emulator.**
+**F-Zero GX, the GameCube's fastest racer, as a native app for handhelds, phones and tablets. No emulator.**
 
 ![Android 10 or later](https://img.shields.io/badge/runs%20on-Android%2010%2B%20%7C%2064--bit%20ARM-2b6cb0)
-[![Release](https://img.shields.io/github/v/release/karamzov123/fzgx-native?include_prereleases&label=download&color=e60033)](https://github.com/karamzov123/fzgx-native/releases)
+[![Release](https://img.shields.io/github/v/release/karamzov123/FZGX-Native?include_prereleases&label=download&color=e60033)](https://github.com/karamzov123/FZGX-Native/releases)
 
-[Download](https://github.com/karamzov123/fzgx-native/releases) · [Quick start](#quick-start) · [Online play](#online-play) · [Controls](#controls) · [Settings](#settings) · [Files and saves](#files-and-saves) · [Build it](#build-it-yourself) · [The PC version](../README.md)
+[Download](https://github.com/karamzov123/FZGX-Native/releases) · [Quick start](#quick-start) · [Online play](#online-play) · [Controls](#controls) · [Settings](#settings) · [Files and saves](#files-and-saves) · [Build it](#build-it-yourself) · [The PC version](../README.md)
 
 <img src="pictures/android-touch.jpg" width="100%" alt="The Blue Falcon in Casino Palace with the on-screen buttons">
 
@@ -36,7 +36,7 @@ This is the real game, compiled for your device from its [complete decompilation
 
 It needs Android 10, a 64-bit ARM processor, Vulkan 1.1 and 1.6 GB of space.
 
-1. Download `fzgx-native-android.apk` from [Releases](https://github.com/karamzov123/fzgx-native/releases) on the device and open it. Android asks once whether your browser may install apps.
+1. Download `FZGX-Native-android.apk` from [Releases](https://github.com/karamzov123/FZGX-Native/releases) on the device and open it. Android asks once whether your browser may install apps.
 2. Copy your disc image (`.iso`, `.gcm` or `.rvz`) to the device.
 3. Start the app and choose the image. Its files are prepared once, and then the graphics; each takes about a minute. The image is not needed after that; the app is.
    For another region, change "Game version" in the settings, page Game, and start the app again: it asks for that image.
@@ -44,7 +44,7 @@ It needs Android 10, a 64-bit ARM processor, Vulkan 1.1 and 1.6 GB of space.
 
 ## How far it is
 
-This is a prerelease: please [report](https://github.com/karamzov123/fzgx-native/issues) what goes wrong.
+This is a prerelease: please [report](https://github.com/karamzov123/FZGX-Native/issues) what goes wrong.
 
 | | |
 |---|---|
@@ -108,7 +108,7 @@ On Linux, with CMake 3.25, Ninja, Python 3, a JDK (17 or later), `zip`, Rust wit
 build tools and NDK 28.2. The app also carries Python for Android: unpack [python.org's download](https://www.python.org/downloads/android/) for aarch64, version 3.14.
 
 ```sh
-git clone https://github.com/karamzov123/fzgx-native.git && cd fzgx-native
+git clone https://github.com/karamzov123/FZGX-Native.git && cd FZGX-Native
 git submodule update --init --recursive
 export ANDROID_HOME=~/Android/Sdk
 cmake -S . -B build/android -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 \
