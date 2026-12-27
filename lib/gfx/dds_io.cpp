@@ -266,11 +266,16 @@ std::optional<uint32_t> mip_tail_start(const ParsedDDS& dds, uint32_t maxDimensi
   if (maxDimension == 0) {
     return std::nullopt;
   }
+  uint32_t aligned = 0;
   for (uint32_t mip = 0; mip < dds.mips; ++mip) {
     const uint32_t width = std::max(dds.width >> mip, 1u);
     const uint32_t height = std::max(dds.height >> mip, 1u);
+    // The first level of a texture has to consist of whole blocks: 64x2 of a very wide picture does not, 128x4 does.
+    if (is_block_aligned(dds.format, width, height)) {
+      aligned = mip;
+    }
     if (width <= maxDimension && height <= maxDimension) {
-      return mip;
+      return aligned;
     }
   }
   return std::nullopt;

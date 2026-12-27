@@ -1164,8 +1164,8 @@ void initialize_pipeline_cache() {
     g_hasPipelineThread = false;
   } else {
     g_hasPipelineThread = true;
-    // Draws wait for their pipeline: compile on several threads, and leave the others to the game and the driver
-    const auto threads = std::clamp(std::thread::hardware_concurrency() / 2, 1u, 8u);
+    // Draws wait for their pipeline, and at the first start so does the player: compile on many threads
+    const auto threads = std::clamp(std::thread::hardware_concurrency(), 1u, 8u);
     for (unsigned i = 0; i < threads; ++i) {
       g_pipelineThreads.emplace_back(pipeline_worker);
     }
