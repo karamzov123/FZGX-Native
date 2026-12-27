@@ -176,7 +176,7 @@ For Windows, the program is built on Linux with [llvm-mingw](https://github.com/
 `src/platform/main.cpp` lists the environment variables for runs without a window. `-DFZGX_CHECK=ON` reports divisions by zero, NULL accesses
 and indexes out of bounds in the game's code. `docs/DESIGN.md` has the goals and how things work.
 
-`extern/aurora` is Aurora with eight fixes and three additions of ours (picture shape, screen filters, drawing a frame again); they are on this repository's `aurora` branch.
+`extern/aurora` is Aurora with some fixes and three additions of ours (picture shape, screen filters, drawing a frame again); they are on this repository's `aurora` branch.
 
 ## License
 
