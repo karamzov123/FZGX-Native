@@ -32,7 +32,9 @@ mathematics are used, and nothing that differs from PC to PC reaches the game: t
 unlocked. What a player presses at reading n counts at reading n + delay everywhere. Guests send to the host, which passes everything on at once.
 UDP packets repeat what is not confirmed yet. A PC that lacks a reading waits, and then keeps the later pace, so the PCs fall into step.
 The host sets the delay from the measured line; a player for whom the others wait often adds a frame, five at most.
-Once a second a checksum of all cars and the random number is compared: when it differs, the game stops with a message.
+Once a second a checksum of all cars and the random number is compared: a guest whose game differs has to go.
+The host answers nobody but with a short refusal who does not send the join code, a new one for each lobby. It travels unencrypted, as the buttons do.
+Who sends nothing useful for 10 seconds is dropped, whatever else arrives.
 
 Every PC computes the split screen, for cameras and effects are part of what must be the same, but only its own player's quarter is drawn, on the
 whole screen, and the display in it is enlarged with it. Two and three players get quarters too: those have the screen's shape.

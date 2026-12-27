@@ -17,6 +17,7 @@
 #include <deque>
 #include <dolphin/pad.h>
 #include <filesystem>
+#include <random>
 #include <utility>
 #include <vector>
 
@@ -47,11 +48,11 @@ unsigned port_state_sum(unsigned* number);      // game.c: a checksum of the rac
 namespace online {
 namespace {
 constexpr int kPlayers = 4, kPort = 7475;
-constexpr uint32_t kMagic = 0x315A4746;         // "FGZ1"; another number for each change of the protocol
+constexpr uint32_t kMagic = 0x325A4746;         // "FGZ2"; another number for each change of the protocol
 constexpr uint64_t kSecond = 1000000000ull, kGone = 10 * kSecond;
 constexpr int kMostFrames = 60;                 // readings in one packet
 enum Kind : uint8_t { HELLO = 1, REFUSED, LOBBY, HERE, START, INPUT, BYE };
-enum Why : uint8_t { OTHER_VERSION = 1, OTHER_FILES, FULL, ALREADY_PLAYING, LEFT, GAMES_DIFFER };
+enum Why : uint8_t { OTHER_VERSION = 1, OTHER_FILES, FULL, ALREADY_PLAYING, LEFT, GAMES_DIFFER, WRONG_CODE };
 
 struct Pad { uint8_t bytes[11]; };              // buttons, sticks, triggers, whether it is there
 struct Stream {                 // what one player did, as far as it is known here
@@ -76,6 +77,7 @@ struct Peer {
   Address address;
   uint32_t token = 0;           // the guest's own number: packets with another one are not from it
   uint64_t heard = 0;
+  uint64_t moved = 0;           // when the game last had what it needs from this player
   std::deque<float> trips;      // the last ones there and back, in milliseconds
   float trip = 0;               // of ten, eight are faster
   uint32_t has[kPlayers] = {};  // it has each player's readings before these
@@ -86,7 +88,7 @@ struct Peer {
 bool s_wanted, s_hosting, s_chosen, s_on;
 std::string s_program, s_image;         // to start the program again
 SDL_Environment* s_environment;
-std::string s_address, s_error, s_note;
+std::string s_address, s_code, s_error, s_note;         // s_code: only who knows it can join
 uint64_t s_note_until;
 Socket s_socket = INVALID_SOCKET;
 int s_family;
@@ -164,6 +166,18 @@ void send(const Writer& w, const Address& to) {
   SDL_UnlockMutex(s_late_lock);
 }
 
+uint32_t random_bits() { static std::random_device device; return uint32_t(device()); }
+std::string new_code() {
+  std::string code;
+  while (code.size() < 8) code += "abcdefghjkmnpqrstuvwxyz23456789a"[random_bits() % 32];
+  return code;
+}
+std::string plain_code(const std::string& typed) {
+  std::string code;
+  for (const char c : typed) if (SDL_isalnum(uint8_t(c))) code += char(SDL_tolower(uint8_t(c)));
+  return code;
+}
+
 void set_note(const std::string& text) { std::fprintf(stderr, "online: %s\n", text.c_str()), s_note = text, s_note_until = host_ns() + 6 * kSecond; }
 
 std::string reason(int why) {
@@ -173,6 +187,7 @@ std::string reason(int why) {
   case FULL: return "There is no place left: four players are the most.";
   case ALREADY_PLAYING: return "The host's game has started already.";
   case GAMES_DIFFER: return "The game no longer runs the same on every PC, so it had to stop. Please report this.";
+  case WRONG_CODE: return "The join code is not right. The host's lobby shows it.";
   default: return "The host has left.";
   }
 }
@@ -199,15 +214,13 @@ const Pad kNothing{{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1}};
   port_quit();
   std::_Exit(0);
 }
-void tell_all(Why why) {
-  for (int i = 0; i < kPlayers; ++i)
-    if (s_peers[i].used && !s_peers[i].gone)
-      for (int k = 0; k < 3; ++k) {
-        Writer w(BYE, s_hosting ? s_peers[i].token : s_token);
-        w.number(why, 1);
-        send_now(w.data, s_peers[i].address);
-      }
+void tell(const Peer& p, Why why) {
+  if (!p.used || p.gone) return;
+  Writer w(BYE, s_hosting ? p.token : s_token);
+  w.number(why, 1);
+  for (int k = 0; k < 3; ++k) send_now(w.data, p.address);
 }
+void tell_all(Why why) { for (const Peer& p : s_peers) tell(p, why); }
 
 uint32_t have() {               // everybody's readings before this one are here
   uint32_t n = UINT32_MAX;
@@ -259,17 +272,25 @@ void send_input() {
 }
 
 std::deque<std::pair<unsigned, unsigned>> s_sums;       // the host's own, to compare
-void compare(const Peer& p) {
-  for (const auto& [number, sum] : s_sums)
-    if (number == p.sum_number && sum != p.sum) tell_all(GAMES_DIFFER), stop(reason(GAMES_DIFFER));
-}
-
 void leave(int i) {
   if (s_peers[i].gone) return;
   if (!s_on) { s_peers[i] = {}; return; }
   s_peers[i].gone = true;
   set_note("Player " + std::to_string(i + 1) + " has left");
   stand_in();
+}
+
+// A guest whose game went another way has to go; the others race on.
+void compare(int i) {
+  const Peer& p = s_peers[i];
+  if (p.gone) return;
+  for (const auto& [number, sum] : s_sums)
+    if (number == p.sum_number && sum != p.sum) {
+      tell(p, GAMES_DIFFER), leave(i);
+      set_note("The game of player " + std::to_string(i + 1) + " no longer ran the same, so they had to go");
+      if (std::all_of(s_peers + 1, s_peers + s_count, [](const Peer& other) { return other.gone; })) stop(reason(GAMES_DIFFER));
+      return;
+    }
 }
 
 void send_start(const Peer& p, int index) {
@@ -284,7 +305,7 @@ void begin(int me, int count, int delay, uint32_t seed) {
   // The first readings come before anybody could have pressed anything.
   s_read = 0;
   for (Stream& s : s_players) s.first = 0, s.pads.assign(size_t(delay), kNothing);
-  for (Peer& p : s_peers) std::fill_n(p.has, kPlayers, uint32_t(delay)), p.heard = host_ns();
+  for (Peer& p : s_peers) std::fill_n(p.has, kPlayers, uint32_t(delay)), p.heard = p.moved = host_ns();
   std::printf("online: player %d of %d, delay %d\n", me + 1, count, delay);
 }
 
@@ -294,6 +315,7 @@ void receive_input(Reader& r, Peer& p, int index) {
   for (int j = 0; j < s_count; ++j) has[j] = uint32_t(r.number(4)), late[j] = uint32_t(r.number(4));
   if (!r.good) return;
   for (int j = 0; j < s_count; ++j) if (has[j] <= s_players[j].end()) p.has[j] = std::max(p.has[j], has[j]);
+  p.heard = host_ns();
   for (int j = 0; j < s_count; ++j) p.late[j] = std::max(p.late[j], late[j]);
   p.playing = true;
   for (int j = 0; j < s_count; ++j) {
@@ -306,7 +328,7 @@ void receive_input(Reader& r, Peer& p, int index) {
     }
   }
   const uint32_t number = uint32_t(r.number(4)), sum = uint32_t(r.number(4));
-  if (s_hosting && r.good && number) p.sum_number = number, p.sum = sum, compare(p);
+  if (s_hosting && r.good && number) p.sum_number = number, p.sum = sum, compare(index);
 }
 
 void receive_as_host(Kind kind, uint32_t token, Reader& r, const Address& from) {
@@ -314,10 +336,10 @@ void receive_as_host(Kind kind, uint32_t token, Reader& r, const Address& from) 
   while (i < kPlayers && !(s_peers[i].used && s_peers[i].token == token && same(s_peers[i].address, from))) ++i;
   if (kind == HELLO) {
     const std::string theirs = r.text();
+    const std::string code = r.text();
     const uint64_t files = r.number(8);
-    if (!r.good) return;
     if (i == kPlayers && !s_on) for (i = 1; i < kPlayers && s_peers[i].used;) ++i;
-    const int why = theirs != version() ? OTHER_VERSION : files != s_files ? OTHER_FILES : i < kPlayers ? 0 : s_on ? ALREADY_PLAYING : FULL;
+    const int why = theirs != version() ? OTHER_VERSION : !r.good || code != s_code ? WRONG_CODE : files != s_files ? OTHER_FILES : i < kPlayers ? 0 : s_on ? ALREADY_PLAYING : FULL;
     if (why) {
       Writer w(REFUSED, token);
       w.number(why, 1);
@@ -330,10 +352,10 @@ void receive_as_host(Kind kind, uint32_t token, Reader& r, const Address& from) 
   if (i == kPlayers) return;
   Peer& p = s_peers[i];
   if (p.gone) return;
-  p.heard = host_ns();
   if (kind == HERE) {
     const float trip = float(double(host_ns() - r.number(8)) / 1e6);
     if (!r.good || trip < 0 || trip > 5000) return;
+    p.heard = host_ns();
     p.trips.push_back(trip);
     if (p.trips.size() > 20) p.trips.pop_front();
     std::vector<float> sorted(p.trips.begin(), p.trips.end());
@@ -392,9 +414,22 @@ void receive() {
 }
 
 void look() {                   // several times a second, also while nothing else happens
-  static uint64_t last;
+  static uint64_t last, looked;
   s_news = false;
   receive();
+  // Whoever sends packets but not what the game waits for, or never confirms any, is as good as gone.
+  if (s_on) {
+    const uint64_t at = host_ns();
+    const bool away = at - std::exchange(looked, at) > kSecond;         // this PC itself was busy
+    for (int i = 0; i < s_count; ++i) {
+      Peer& p = s_peers[i];
+      if (i == s_me || p.gone) continue;
+      if (away || s_players[i].end() > s_read) p.moved = at;
+      const bool deaf = s_hosting && s_players[s_me].end() - p.has[s_me] > 600;
+      if (s_hosting && (deaf || at - p.moved > kGone)) leave(i);
+      else if (!s_hosting && at - p.moved > 2 * kGone) stop("The connection to the other players is lost.");
+    }
+  }
   if (s_on && s_hosting && s_news && s_count > 2) send_input();
   const uint64_t now = host_ns();
   if (now - last < kSecond / 60) return;
@@ -405,7 +440,7 @@ void look() {                   // several times a second, also while nothing el
     if (s_hosting && number && (s_sums.empty() || s_sums.back().first != number)) {
       s_sums.emplace_back(number, sum);
       if (s_sums.size() > 60) s_sums.pop_front();
-      for (int i = 1; i < s_count; ++i) if (!s_peers[i].gone) compare(s_peers[i]);
+      for (int i = 1; i < s_count; ++i) compare(i);
     }
     if (s_hosting) for (int i = 1; i < s_count; ++i) if (!s_peers[i].gone && !s_peers[i].playing) send_start(s_peers[i], i);
     send_input();
@@ -515,6 +550,8 @@ int needed_delay() {
 }
 
 void start_as_host() {
+  for (int i = 1; i < kPlayers; ++i) if (s_peers[i].trips.empty()) s_peers[i] = {};        // it never answered
+  if (!guests()) return;
   for (int i = 1, to = 1; i < kPlayers; ++i)    // no gaps
     if (s_peers[i].used) { if (i != to) s_peers[to] = s_peers[i], s_peers[i] = {}; ++to; }
   const int count = guests() + 1;
@@ -553,7 +590,11 @@ bool wanted(int argc, char** argv) {
   for (int i = 1; i < argc; ++i) {
     if (!std::strcmp(argv[i], "--online")) s_wanted = true;
     else if (!std::strcmp(argv[i], "--host")) s_wanted = s_chosen = s_hosting = true;
-    else if (!std::strcmp(argv[i], "--join") && i + 1 < argc) s_wanted = s_chosen = true, s_hosting = false, s_address = argv[++i];
+    else if (!std::strcmp(argv[i], "--join") && i + 1 < argc) {
+      s_wanted = s_chosen = true, s_hosting = false;
+      s_address = argv[++i];
+      if (i + 1 < argc && argv[i + 1][0] != '-') s_code = plain_code(argv[++i]);
+    }
     else s_image = argv[i];
   }
   return s_wanted;
@@ -561,7 +602,8 @@ bool wanted(int argc, char** argv) {
 bool on() { return s_on; }
 
 bool lobby() {
-  s_token = SDL_rand_bits() | 1;
+  s_token = random_bits() | 1;
+  if (const char* code = std::getenv("FZGX_CODE")) s_code = plain_code(code);           // for tests
   s_files = sum_files();
   bool open = false, start = false, out = false, closed = false;
   const char* wait_for = std::getenv("FZGX_PLAYERS");           // for tests: the host starts with so many
@@ -569,7 +611,11 @@ bool lobby() {
   while (!s_on) {
     while (!aurora_begin_frame()) {}
     const uint64_t now = host_ns();
-    if (s_chosen && !open && s_error.empty()) s_peers[0].used = s_hosting, open = open_socket();
+    if (s_chosen && !open && s_error.empty()) {
+      if (s_hosting && s_code.empty()) s_code = new_code();
+      s_peers[0].used = s_hosting, open = open_socket();
+      if (s_hosting && open) std::printf("online: the join code is %s\n", s_code.c_str());
+    }
     if (open) {
       look();
       if (now - hello > kSecond / 10) {
@@ -583,7 +629,7 @@ bool lobby() {
           }
         } else if (s_error.empty()) {
           Writer w(HELLO, s_token);
-          w.text(version()), w.number(s_files, 8);
+          w.text(version()), w.text(s_code), w.number(s_files, 8);
           send(w, s_peers[0].address);
         }
       }
@@ -602,16 +648,19 @@ bool lobby() {
       ImGui::Separator();
       if (!s_error.empty()) ImGui::TextUnformatted(s_error.c_str());
       else if (!s_chosen) {
-        static char address[256];
-        ImGui::TextUnformatted("VS Battle for two to four friends. One is the host; the others join with the host's address.");
+        static char address[256], code[32];
+        ImGui::TextUnformatted("VS Battle for two to four friends. One is the host; the others join with the host's address and code.");
         if (ImGui::Button("Host a game")) s_chosen = s_hosting = true;
         ImGui::Separator();
         ImGui::SetNextItemWidth(420 * unit);
         const bool enter = ImGui::InputTextWithHint("##address", "Address of the host", address, sizeof address, ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::SetNextItemWidth(420 * unit);
+        const bool also = ImGui::InputTextWithHint("##code", "Join code", code, sizeof code, ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::SameLine();
-        if ((ImGui::Button("Join") || enter) && address[0]) s_chosen = true, s_hosting = false, s_address = address;
+        if ((ImGui::Button("Join") || enter || also) && address[0] && code[0]) s_chosen = true, s_hosting = false, s_address = address, s_code = plain_code(code);
       } else if (s_hosting) {
         ImGui::Text("Your friends join with your address. The port is %s, UDP.", std::getenv("FZGX_PORT") ? std::getenv("FZGX_PORT") : "7475");
+        ImGui::Text("Join code: %s", s_code.c_str());
         ImGui::Text("Player 1: you");
         for (int i = 1; i < kPlayers; ++i)
           if (s_peers[i].used) ImGui::Text("Player %d: %.0f ms", i + 1, s_peers[i].trip);
@@ -690,6 +739,7 @@ void pads(PADStatus* four) {
     host_sleep(200000);
     look();
     SDL_PumpEvents();
+    if (SDL_HasEvent(SDL_EVENT_QUIT) || SDL_HasEvent(SDL_EVENT_WINDOW_CLOSE_REQUESTED)) port_quit();
   }
   waited(host_ns() - since);
   for (int i = 0; i < 4; ++i) {

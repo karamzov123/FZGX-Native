@@ -60,8 +60,8 @@ This is a prerelease: please [report](https://github.com/karamzov123/fzero-gx-pc
 
 VS Battle for two to four friends, with or without computer drivers. Open the settings (**F1**) and choose "Play online".
 
-1. One player chooses "Host a game" and gives the others their address.
-2. The others type the address and choose "Join".
+1. One player chooses "Host a game" and gives the others their address and the join code that the lobby shows.
+2. The others type both and choose "Join".
 3. The host starts when everybody is listed. Everyone moves through the menus together; choose VS Battle.
 
 - Everybody needs the same version of this program, the same region of the game and the same mods.
@@ -69,7 +69,7 @@ VS Battle for two to four friends, with or without computer drivers. Open the se
 - Your buttons count a few frames later than offline, 2 or more depending on the line. The lobby shows how many.
 - When a guest leaves, the others race on. When the host leaves, the game ends. Nobody can join a game that has started.
 - Everything is unlocked, and nothing is saved: your own save is not used.
-- From a terminal: `fzgx --host`, `fzgx --join ADDRESS`, or `ADDRESS:PORT`. `FZGX_PORT` changes the port.
+- From a terminal: `fzgx --host`, `fzgx --join ADDRESS CODE`. The address can be `ADDRESS:PORT`. `FZGX_PORT` changes the port.
 
 ## Mods and custom tracks
 

@@ -1,5 +1,5 @@
 // fzgx [DISC IMAGE]: opens the window and runs the game.
-// fzgx --online, fzgx --host, fzgx --join ADDRESS: online play (online.cpp)
+// fzgx --online, fzgx --host, fzgx --join ADDRESS CODE: online play (online.cpp)
 //   FZGX_DISC=folder       the prepared files (default: ./disc, then ~/.local/share/fzgx/disc)
 //   FZGX_SAVES=folder      memory cards, card_a and card_b in it (default: ~/.local/share/fzgx)
 //   FZGX_MODS=folder       the mods (default: ~/.local/share/fzgx/mods)

@@ -4,7 +4,7 @@
 struct PADStatus;
 
 namespace online {
-bool wanted(int argc, char** argv);     // --online, --host or --join ADDRESS; call it first
+bool wanted(int argc, char** argv);     // --online, --host or --join ADDRESS CODE; call it first
 bool lobby();                           // the page before the game starts; false: the player goes back
 bool on();                              // a session runs
 void ready_for_frame();                 // waits for the others, with a message when it takes long
