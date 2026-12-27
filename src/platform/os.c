@@ -373,7 +373,7 @@ void OSInit(void) {
     arena = arena_lo = port_map(0, ARENA_SIZE);
     arena_hi = arena + ARENA_SIZE;
     start_ticks = host_ticks();
-    start_time = fixed_clock ? 0x100000000ll + port_online_seed % 0x1000000 * 1000ll : (time(NULL) - 946684800ll) * TICKS_PER_SECOND;
+    start_time = fixed_clock ? 0x100000000ll + port_online_seed % 0x1000000 * 1000ll : (host_local_time() - 946684800ll) * TICKS_PER_SECOND;
 }
 
 /* mmu.c is left out: page tables. Only the car table was mapped with it (game.c). */

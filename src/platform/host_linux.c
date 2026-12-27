@@ -25,6 +25,12 @@ void host_sleep(unsigned long long ns) {
     nanosleep(&t, NULL);
 }
 
+long long host_local_time(void) {
+    const time_t now = time(NULL);
+    struct tm t;
+    return localtime_r(&now, &t) ? now + t.tm_gmtoff : now;
+}
+
 #ifdef __ANDROID__
 void host_become(const char *const *arguments, char **environment) { (void)arguments, (void)environment; }     /* src/android/android.cpp */
 

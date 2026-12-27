@@ -1,6 +1,7 @@
 /* The disc: the folder that tools/import_disc.py wrote. Compiled with the game's headers. */
 #include "host.h"
 #include "port.h"
+#include "port_region.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -151,8 +152,9 @@ BOOL DVDCancelAsync(DVDCommandBlock *block, DVDCBCallback callback) {
 }
 void DVDReset(void) {}
 DVDDiskID *DVDGetCurrentDiskID(void) {
-    static DVDDiskID id = {{'G', 'F', 'Z', 'E'}, {'8', 'P'}};
-    return &id;
+    /* memcard.c lists only the files on a card whose game code is this one */
+    static const char id[sizeof(DVDDiskID)] = GAME_CODE "8P";
+    return (DVDDiskID *)id;
 }
 u32 DVDReadDiskID(DVDCommandBlock *block, void *to, void *callback) { memcpy(to, DVDGetCurrentDiskID(), sizeof(DVDDiskID)); return TRUE; }
 u32 DVDReadAbsAsyncForBS(DVDCommandBlock *block, void *to, s32 length, s32 offset, void *callback) { return FALSE; }

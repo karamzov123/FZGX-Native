@@ -7,6 +7,7 @@ extern "C" {
 #endif
 unsigned long long host_ns(void);               /* a clock that only goes forward */
 void host_sleep(unsigned long long ns);
+long long host_local_time(void);                /* seconds since 1970 as the clock on the wall counts them, like the console's */
 /* Memory below 4 GB, at `address` unless that is 0. NULL: not possible. */
 void *host_map(__UINTPTR_TYPE__ address, __SIZE_TYPE__ size);
 

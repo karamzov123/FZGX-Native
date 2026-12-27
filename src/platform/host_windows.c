@@ -7,6 +7,7 @@
 #include <io.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 unsigned long long host_ns(void) {
     static LARGE_INTEGER rate;
@@ -22,6 +23,11 @@ void host_sleep(unsigned long long ns) {
     if (!timer) timer = CreateWaitableTimerExW(NULL, NULL, 0, TIMER_ALL_ACCESS);
     due.QuadPart = -(LONGLONG)(ns / 100);       /* negative: from now on, in 100 ns */
     if (due.QuadPart && SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE)) WaitForSingleObject(timer, INFINITE);
+}
+long long host_local_time(void) {
+    const time_t now = time(NULL);
+    struct tm t;
+    return localtime_s(&t, &now) == 0 ? _mkgmtime(&t) : now;
 }
 
 void *host_map(uintptr_t address, size_t size) {
