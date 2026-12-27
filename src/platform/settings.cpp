@@ -2,6 +2,7 @@
 #include "first_start.hpp"
 #include "settings.hpp"
 #include "menu.hpp"
+#include "host.h"
 #include "online.hpp"
 
 #include <SDL3/SDL.h>
@@ -114,7 +115,7 @@ void save() {
   const std::string fresh = s_file + ".new";
   if (FILE* f = std::fopen(fresh.c_str(), "w")) {
     for (int i = 0; i < COUNT; ++i) std::fprintf(f, "%s=%d\n", s_all[i].name, chosen(i));
-    if (std::fclose(f) == 0) std::rename(fresh.c_str(), s_file.c_str());
+    if (std::fclose(f) == 0) host_replace(fresh.c_str(), s_file.c_str());      // rename() replaces nothing on Windows
   }
 }
 
