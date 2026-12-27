@@ -26,6 +26,7 @@ extern u8 boot_picture_image[0x8C000];
 extern u8 game_race_mode;
 extern u8 game_course_view_waiting_for_bgm;
 extern s16 game_submode;
+extern u32 game_rand_seed;
 extern s32 game_submode_timer;
 int load_is_busy(void);
 int ghost_is_loading(void);
@@ -174,12 +175,25 @@ static void follow_aspect(void) {
     last = now;
 }
 
+/* FZGX_TRACE_STATE=1: once a second, a checksum of every car's motion. With FZGX_FIXED_CLOCK=1 it is the same in each run and on each
+ * system; online play will need that. */
+static void trace_state(const CarBody *cars) {
+    static int on = -1, frame;
+    u32 sum = 2166136261u;
+    if (on < 0) on = getenv("FZGX_TRACE_STATE") != 0;
+    if (!on || !cars || ++frame % 60 != 0) return;
+    for (int i = 0; i < 30; ++i)
+        for (const u8 *b = (const u8 *)&cars[i].pos; b < (const u8 *)&cars[i].accel_power; ++b) sum = (sum ^ *b) * 16777619u;
+    OSReport("state %d cars %08x seed %08x\n", frame, sum, game_rand_seed);
+}
+
 void port_test_frame(void) {
     static int on = -1;
     CarBody *car;
     follow_aspect();
     port_direct_start_frame();
     car = car_get_first_body();
+    trace_state(car);
     if (on < 0) on = getenv("FZGX_AUTODRIVE") != 0;
     if (on && car && (car->flags & (BODY_RUNNING | BODY_CPU | BODY_CPU_CONTROL | BODY_FINISHED | BODY_ENERGY_OUT)) == BODY_RUNNING && car->port == 0) {
         car_set_cpu_control(car);

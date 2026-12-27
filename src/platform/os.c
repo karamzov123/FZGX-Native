@@ -391,8 +391,6 @@ void ARStartDMA(u32 type, uintptr_t memory, u32 at, u32 size) {
     port_finish(aram_done, NULL, 0);
 }
 
-double cos(double x);
-double cos_double(double x) { return cos(x); }
 
 /* ---- messages ---- */
 void OSVReport(const char *format, va_list list) { vprintf(format, list); }

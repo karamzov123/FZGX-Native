@@ -34,7 +34,10 @@ file(CONFIGURE OUTPUT ${FZGX_GENERATED}/sdk_addresses.h CONTENT "${_header}" @ON
 # Flags every game file needs: it is C11 for MWCC's memory model, with its own C library headers.
 add_library(game_flags INTERFACE)
 target_include_directories(game_flags INTERFACE ${FZGX}/include ${FZGX_GENERATED})
-target_compile_definitions(game_flags INTERFACE BUILD_VERSION=${FZGX_VERSION} VERSION_${FZGX_REGION})
+target_compile_definitions(game_flags INTERFACE BUILD_VERSION=${FZGX_VERSION} VERSION_${FZGX_REGION}
+  # Its own sort and mathematics: C libraries differ in the order of equal entries, such as the starting grid, and in last digits.
+  acos=game_acos copysign=game_copysign cos=game_cos cosf=game_cosf errno=game_errno floor=game_floor frexp=game_frexp ldexp=game_ldexp
+  log=game_log log10=game_log10 pow=game_pow powf=game_powf qsort=game_qsort sin=game_sin sinf=game_sinf tan=game_tan tanf=game_tanf)
 option(FZGX_CHECK "report divisions by zero, NULL accesses and indexes out of bounds in the game's code" OFF)
 if(FZGX_CHECK)
   add_compile_options($<$<COMPILE_LANGUAGE:C>:-fsanitize=integer-divide-by-zero,null,bounds>)
@@ -69,10 +72,14 @@ target_link_libraries(carview PRIVATE gx_bridge aurora::core aurora::gx aurora::
 file(GLOB_RECURSE GAME_DOL RELATIVE ${FZGX} CONFIGURE_DEPENDS ${FZGX}/src/dol/*.c)
 # Replaced by Aurora, src/platform or the C library.
 list(FILTER GAME_DOL EXCLUDE REGEX "^src/dol/(os|gx|dvd|card|pad|si|exi|vi|ai|ar|dsp|perf|db|base|trk|odemuexi2|amcstubs|odenotstub|runtime)/")
-list(FILTER GAME_DOL EXCLUDE REGEX "^src/dol/(__mem|__start|__va_arg|fstload|misc_io|nubinit|qsort|av/mmu|ax/AXOut|adx/ax_rna)\\.c$")
+list(FILTER GAME_DOL EXCLUDE REGEX "^src/dol/(__mem|__start|__va_arg|fstload|misc_io|nubinit|av/mmu|ax/AXOut|adx/ax_rna)\\.c$")
 list(APPEND GAME_DOL src/dol/os/heap.c src/dol/ar/arq.c src/dol/runtime/rand.c
   src/dol/runtime/ctype.c src/dol/runtime/float.c src/dol/runtime/ansi_fp.c
   src/dol/runtime/mbstring.c)
+foreach(_f e_acos e_log e_log10 e_pow e_rem_pio2 k_cos k_rem_pio2 k_sin k_tan s_copysign s_cos s_floor s_frexp
+    s_ldexp s_sin s_tan w_acos w_log w_log10 w_pow math_ppc errno)
+  list(APPEND GAME_DOL src/dol/runtime/${_f}.c)
+endforeach()
 if(FZGX_REGION STREQUAL GFZJ01)
   list(APPEND GAME_DOL src/dol/runtime/math_api.c)      # __fpclassifyd is a function of its own there
 endif()
