@@ -73,7 +73,7 @@ VS Battle for two to four friends, with or without computer drivers. Open the se
 
 - A controller is enough: letters appear on the screen for the address and the code. The last address is remembered.
 - Everybody needs the same region of the game and the same mods. Versions may differ as long as they race the same; if they do not, the game says so.
-- The host's router is asked to open UDP port 7475 (NAT-PMP or UPnP) while the game runs. A firewall on the host's PC has to let that port in: Windows asks for it, and with `ufw` on Linux it is `sudo ufw allow 7475/udp`. When it does not, the lobby says so: open the port in the router, or use a network such as Tailscale or ZeroTier. Some providers share one address among homes, and then another player has to be the host. At home, the address in the local network is enough.
+- The host's router is asked to open UDP port 7475 (NAT-PMP or UPnP) while the game runs. When it does not, the lobby says so: open the port in the router, or use a network such as Tailscale or ZeroTier. Some providers share one address among homes, and then another player has to be the host. At home, the address in the local network is enough. A firewall on the host's PC has to let that port in: Windows asks for it, and with `ufw` on Linux it is `sudo ufw allow 7475/udp`.
 - Your buttons count a little later than offline: 1 or 2 frames in a home network, about 3 over a line that takes 40 ms each way. The game keeps it as short as the line allows.
 - When a guest leaves, the others race on. When the host leaves, the game ends. Nobody can join a game that has started.
 - Everything is unlocked, and nothing is saved: your own save is not used.
