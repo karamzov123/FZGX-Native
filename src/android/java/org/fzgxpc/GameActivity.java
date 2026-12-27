@@ -19,13 +19,14 @@ public class GameActivity extends SDLActivity {
         set("FZGX_ONLINE_NOTE", intent.getStringExtra("note"));
         // Tests on a debug build: adb shell am start -n .../.GameActivity --es set "FZGX_FRAMES=100;FZGX_INPUT=..."
         final String tests = intent.getStringExtra("set");
-        if (tests != null && (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0)
+        if (tests != null && isDebug())
             for (String one : tests.split(";")) {
                 final int at = one.indexOf('=');
                 if (at > 0) set(one.substring(0, at), one.substring(at + 1));
             }
         super.onCreate(state);
     }
+    private boolean isDebug() { return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0; }
     private static void set(String name, String value) {
         try {
             if (value != null) Os.setenv(name, value, true);
@@ -35,6 +36,8 @@ public class GameActivity extends SDLActivity {
     }
 
     @Override protected String[] getArguments() {
+        final String tests = getIntent().getStringExtra("arguments");
+        if (tests != null && isDebug()) return tests.split(" ");
         return getIntent().getBooleanExtra("online", false) ? new String[] {"--online"} : new String[0];
     }
 

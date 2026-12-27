@@ -60,7 +60,12 @@ std::string s_pack;             // the folder of the texture pack
 // Online, what the game itself notices is the same for everybody.
 bool same_for_all(int which) { return online::on() && (which == SHAPE || which == UNLOCK); }
 int chosen(int which) { return s_all[which].choices[s_all[which].value].value; }
-int value(int which) { return !same_for_all(which) ? chosen(which) : which == SHAPE ? SHAPE_16_9 : 1; }
+#ifdef __ANDROID__
+constexpr bool kAlwaysFull = true;      // no window there
+#else
+constexpr bool kAlwaysFull = false;
+#endif
+int value(int which) { return which == FULLSCREEN && kAlwaysFull ? 1 : !same_for_all(which) ? chosen(which) : which == SHAPE ? SHAPE_16_9 : 1; }
 
 void set(const std::string& name, int wanted) {
   for (Setting& s : s_all)
@@ -216,7 +221,7 @@ void event(const SDL_Event& e) {
 // The window manager can change it too.
 void follow_window() {
   if (value(EDGES) > 1) follow_size();
-  if (aurora_get_window() && VIGetWindowFullscreen() != bool(value(FULLSCREEN)) && !menu::is_open()) s_all[FULLSCREEN].value = VIGetWindowFullscreen();
+  if (!kAlwaysFull && aurora_get_window() && VIGetWindowFullscreen() != bool(value(FULLSCREEN)) && !menu::is_open()) s_all[FULLSCREEN].value = VIGetWindowFullscreen();
 }
 } // namespace settings
 

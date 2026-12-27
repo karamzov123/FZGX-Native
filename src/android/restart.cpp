@@ -15,6 +15,7 @@ std::string folder() {
 void write_log() {
   const std::string file = folder() + "log.txt";
   if (std::freopen(file.c_str(), "w", stderr)) dup2(fileno(stderr), STDOUT_FILENO);
+  for (FILE* stream : {stdout, stderr}) std::setvbuf(stream, nullptr, _IOLBF, 0);
 }
 
 std::string resources() {

@@ -20,7 +20,12 @@ namespace {
 enum Page { PICTURE, SPEED, GAME, CONTROLS, ONLINE, PAGES };
 const char* const kNames[PAGES] = {"Picture", "Speed", "Game", "Controls", "Online"};
 const std::vector<settings::Id> kSettings[PAGES] = {
-    {settings::FULLSCREEN, settings::SHAPE, settings::SCALE, settings::EDGES, settings::ANISOTROPY, settings::FILTER, settings::TEXTURES},
+#ifdef __ANDROID__
+    {settings::SHAPE,
+#else
+    {settings::FULLSCREEN, settings::SHAPE,
+#endif
+     settings::SCALE, settings::EDGES, settings::ANISOTROPY, settings::FILTER, settings::TEXTURES},
     {settings::RATE, settings::VSYNC, settings::SHOW_FPS},
     {settings::VOLUME, settings::UNLOCK, settings::MODS},
 };

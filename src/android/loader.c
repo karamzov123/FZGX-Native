@@ -37,5 +37,11 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
         munmap((void *)range[2], range[1] - range[2]);
     }
     if (!(start = dlsym(game, "JNI_OnLoad"))) FAIL("%s", dlerror());
+    /* Android looks for native functions here, not in the game. SDL registers its own; this is Aurora's only one. */
+    JNIEnv *env;
+    JNINativeMethod ready = {"nativeSetSurfaceReady", "(Z)V", dlsym(game, "Java_dev_encounter_aurora_AuroraSurface_nativeSetSurfaceReady")};
+    if ((*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
+    jclass surface = (*env)->FindClass(env, "dev/encounter/aurora/AuroraSurface");
+    if (!surface || !ready.fnPtr || (*env)->RegisterNatives(env, surface, &ready, 1) != JNI_OK) return JNI_ERR;
     return start(vm, reserved);
 }
