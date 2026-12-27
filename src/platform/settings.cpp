@@ -54,6 +54,8 @@ Setting s_all[COUNT] = {
     {"textures", "Texture pack", 1, kSwitch, "Uses the pictures in the folder \"textures\", beside the settings."},
     {"mods", "Mods", 1, kSwitch, "Uses the folders in \"mods\", beside the settings. Counts from the next start on."},
     {"unlock", "Unlock all", 0, kSwitch, "Every cup, course, machine, part and Story chapter. Your save is not changed."},
+    {"touch", "On-screen buttons", 0, {{"Automatic", TOUCH_AUTOMATIC}, {"Always", TOUCH_ON}, {"Never", TOUCH_OFF}},
+        "Automatic: a touch shows them, a real controller hides them. A touch always shows the button for this menu."},
 };
 std::string s_file;             // empty: do not save
 std::string s_pack;             // the folder of the texture pack
@@ -133,6 +135,7 @@ bool step(Id which, int by) {
   return s.value != before;
 }
 
+int touch_buttons() { return value(TOUCH); }
 bool show_fps() { return value(SHOW_FPS); }
 
 extern "C" int port_everything_open() { return value(UNLOCK); }

@@ -2,6 +2,7 @@
 #include "controls.hpp"
 #include "online.hpp"
 #include "settings.hpp"
+#include "touch.hpp"
 
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -27,8 +28,14 @@ const std::vector<settings::Id> kSettings[PAGES] = {
 #endif
      settings::SCALE, settings::EDGES, settings::ANISOTROPY, settings::FILTER, settings::TEXTURES},
     {settings::RATE, settings::VSYNC, settings::SHOW_FPS},
-    {settings::VOLUME, settings::UNLOCK, settings::MODS},
+    {settings::VOLUME, settings::UNLOCK, settings::MODS, settings::TOUCH},
 };
+
+#ifdef __ANDROID__
+constexpr const char* kHint = "Settings: Z and Start. Touch the screen for buttons.";
+#else
+constexpr const char* kHint = "Settings: F1, or Z and Start";
+#endif
 
 bool s_open;
 bool s_wait_release;            // what opened or closed the menu is still held
@@ -112,6 +119,10 @@ void draw_rows(float unit) {
   const bool moved = last_page != s_page || last_row != chosen;
   last_page = s_page, last_row = chosen;
   ImGui::BeginChild(kNames[s_page], {0, 13 * ImGui::GetTextLineHeightWithSpacing()});
+  static bool dragged;          // a finger moves the page, and chooses nothing then
+  if (ImGui::IsMouseClicked(0)) dragged = false;
+  if (ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseDragging(0, 12 * unit)) dragged = true;
+  if (dragged && ImGui::IsMouseDown(0)) ImGui::SetScrollY(ImGui::GetScrollY() - ImGui::GetIO().MouseDelta.y);
   const float right = ImGui::GetContentRegionMax().x - 8 * unit;
   for (int i = 0; i < count(); ++i) {
     const controls::Row r = row(i);
@@ -128,7 +139,7 @@ void draw_rows(float unit) {
     ImGui::SameLine(from);
     ImGui::TextUnformatted(text.c_str());
     if (r.locked) ImGui::PopStyleColor();
-    if (clicked && !controls::busy()) {
+    if (clicked && !dragged && !controls::busy()) {
       chosen = i;
       r.choice ? turn(back ? -1 : 1) : press();
       break;                    // the rows may be others now
@@ -155,6 +166,7 @@ void load_font(const AuroraWindowSize*) {
 void text_size(float pixels) { ImGui::GetIO().FontGlobalScale = pixels / ImGui::GetFont()->FontSize; }
 void show_hint() { s_hint_until = 1; }
 bool is_open() { return s_open; }
+void toggle() { open(!s_open); }
 
 void event(const SDL_Event& e) {
   if (e.type != SDL_EVENT_KEY_DOWN || e.key.repeat || controls::busy()) return;
@@ -220,7 +232,8 @@ void draw() {
   text_size(19.5f * unit);
   if (s_hint_until == 1) s_hint_until = SDL_GetTicks() + 8000;
   if (settings::show_fps()) draw_note("fps", {size.x - 8 * unit, 8 * unit}, {1, 0}, std::to_string(std::lround(aurora_get_fps())).c_str());
-  if (SDL_GetTicks() < s_hint_until && !s_open) draw_note("hint", {size.x / 2, size.y - 8 * unit}, {0.5f, 1}, "Settings: F1, or Z and Start");
+  if (SDL_GetTicks() < s_hint_until && !s_open) draw_note("hint", {size.x / 2, size.y - 8 * unit}, {0.5f, 1}, kHint);
+  touch::draw();
   controls::update();
   online::draw();
   if (!s_open) return;
@@ -229,7 +242,9 @@ void draw() {
   ImGui::SetNextWindowSize({660 * unit, 0});
   ImGui::SetNextWindowBgAlpha(0.92f);
   ImGui::SetNextWindowFocus();
-  ImGui::Begin("Settings", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav);
+  bool stays = true;
+  ImGui::Begin("Settings", &stays, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav);
+  if (!stays) open(false);
   draw_tabs();
   ImGui::Separator();
   draw_rows(unit);

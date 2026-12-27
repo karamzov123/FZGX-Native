@@ -39,9 +39,21 @@ The host answers nobody but with a short refusal who does not send the join code
 Who sends nothing useful for 10 seconds is dropped, whatever else arrives.
 
 Every PC computes the split screen, for cameras and effects are part of what must be the same, but only its own player's quarter is drawn, on the
-whole screen, and the display in it is enlarged with it. Two and three players get quarters too: those have the screen's shape.
+whole screen, and the display in it gets the size and margins it has for one player (`enlarge` in views.c). Two and three players get quarters
+too: those have the screen's shape.
 Tests on one computer: `FZGX_PLAYERS=N` starts the host with N players, `FZGX_BAD_LINE=MS:MORE:PERCENT` delays and loses packets, `FZGX_DELAY=N` fixes the
 delay, `FZGX_TRACE_ONLINE=1` prints speed and waits, `FZGX_TRACE_STATE=1` the checksums.
+
+**Sound (sound_out.cpp).** The game makes it in steps of 5 ms. Offline, as many as the device has used up, but evenly: a device that takes 43 ms
+at once made music stop for an instant once or twice a second, because the game's ring for it holds only 128. Online, steps follow the
+frames and so everybody's clocks, so what is ready used to run out or pile up: now it plays up to 2% faster or slower to keep its level.
+`FZGX_TRACE_SOUND=1` prints each second how often the device got too little, how long music waited and how much was ready.
+
+**Android (src/android).** The same program as a library: `loader.c` puts it below 4 GB, `GameActivity.java` starts it, gives it its files and
+starts it again for online play. SDL's file dialog gives a document without a path, so an image is an open file there ("fd:N"). The app brings
+python.org's Python for `import_disc.py`: 55 s on a Retroid Pocket Duo Lite Plus, with the same 4607 files as on a PC, from .iso and .rvz.
+`touch.cpp` draws the on-screen buttons. Build with the NDK (`cmake -S . -B build/arm` with its toolchain file, targets `fzgx loader python`),
+then `tools/package_android.sh`. To do: a key for releases and a package from CI, an icon, mods and the other two regions tried there.
 
 **Speed (measured 2026-12-26, 30 cars, one frame of the 16.7 ms there are).** 1.6 ms of the game's thread before, of which about two thirds
 went into reading the draw commands and little into the game's own logic. Now 1.2 ms:

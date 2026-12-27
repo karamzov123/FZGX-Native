@@ -31,6 +31,7 @@ This is the real game, compiled for your PC from its [complete decompilation](ht
 - Optional unlock of all content, without changing your save
 - Saves in the console's own format
 - USA, European and Japanese versions
+- Android, in the making: build it yourself for now
 
 > [!IMPORTANT]
 > No game data is in this repository or its downloads. You need your own copy of the disc: USA (`GFZE01`), Europe (`GFZP01`) or Japan (`GFZJ01`).
@@ -115,6 +116,7 @@ This is new: it was tried with the game's own courses in each other's places. If
 |---|---|
 | Unlock all | Every cup, course, machine, part, tune and Story chapter can be chosen. The save is not changed |
 | Mods | Uses the folders in `mods` (see [Mods and custom tracks](#mods-and-custom-tracks)), from the next start on |
+| On-screen buttons | For touch screens. Automatic: a touch shows them, a button of a real controller hides them. The one with three lines opens the settings |
 
 | Controls | |
 |---|---|

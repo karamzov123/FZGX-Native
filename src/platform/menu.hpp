@@ -9,6 +9,7 @@ void load_font(const AuroraWindowSize* size);   // Aurora calls it when ImGui st
 void text_size(float pixels);                   // of what ImGui writes from now on
 void show_hint();                               // for the first seconds: how to open the menu
 bool is_open();
+void toggle();
 void event(const SDL_Event& event);
 void pads(PADStatus* four);                     // the menu takes the controllers while it is open
 

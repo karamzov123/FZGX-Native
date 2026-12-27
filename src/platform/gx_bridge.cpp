@@ -10,6 +10,7 @@
 #include "host.h"
 #include "online.hpp"
 #include "menu.hpp"
+#include "touch.hpp"
 #include "settings.hpp"
 #include "smooth.hpp"
 #include "gfx/texture.hpp"
@@ -206,7 +207,7 @@ void port_quit() {
 static void handle_events() {
   for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; ++e) {
     if (e->type == AURORA_EXIT) port_quit();
-    if (e->type == AURORA_SDL_EVENT) settings::event(e->sdl), menu::event(e->sdl);
+    if (e->type == AURORA_SDL_EVENT) settings::event(e->sdl), menu::event(e->sdl), touch::event(e->sdl);
   }
   settings::follow_window();
 }
@@ -385,6 +386,8 @@ void port_lobby_pads(PADStatus* four) {
 u32 port_PADRead(u8* out) {
   PADStatus status[4] = {};
   const u32 result = PADRead(status);
+  if (menu::held_buttons(status)) touch::hide();
+  touch::add(status[0]);
   static const bool trace = std::getenv("FZGX_TRACE_PAD");
   static PADStatus last[4];
   for (int i = 0; trace && i < 4; ++i) {               // FZGX_TRACE_PAD=1: each button, large stick and trigger change

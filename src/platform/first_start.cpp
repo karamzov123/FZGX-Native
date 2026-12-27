@@ -40,6 +40,11 @@ void set_variable(const char* name, const std::string& text) {
 #endif
 }
 
+#ifdef __ANDROID__
+constexpr const char* kTime = "about a minute";
+#else
+constexpr const char* kTime = "a few seconds";
+#endif
 bool s_own_saves;               // the player or a test says where they are
 
 bool is_game(const fs::path& folder) { return fs::is_directory(folder / "init") && fs::is_directory(folder / "port"); }
@@ -64,7 +69,7 @@ bool is_current(const fs::path& folder) {
 std::string ask(bool again) {
   if (std::getenv("FZGX_HEADLESS") || !SDL_InitSubSystem(SDL_INIT_VIDEO)) return {};
   SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "F-Zero GX",
-      (std::string(again ? "This version of the port prepares the game's files better than before, so it has to do it again.\n" : "") + std::string("Choose your disc image of the ") + region().name + " version (.iso, .gcm or .rvz).\nIts files are prepared, which takes a few seconds.").c_str(), nullptr);
+      (std::string(again ? "This version of the port prepares the game's files better than before, so it has to do it again.\n" : "") + std::string("Choose your disc image of the ") + region().name + " version (.iso, .gcm or .rvz).\nIts files are prepared, which takes " + kTime + ".").c_str(), nullptr);
   static std::atomic<int> state;
   static std::string chosen;
   static const SDL_DialogFileFilter filter[] = {{"Disc images", "iso;gcm;rvz;wia;ciso;gcz"}, {"All files", "*"}};
