@@ -792,10 +792,9 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
   g_adapter = {};
   g_device = {};
   g_queue = {};
-  auto startupSurface = [&] {
-    window::SurfaceLock activityLock{g_config.surface.type == AURORA_SURFACE_SDL_MANAGED};
-    return create_surface(g_instance, g_config.surface, "Startup surface");
-  }();
+  // Until the end: Android would take the window away in the middle when the screen turns off.
+  window::SurfaceLock activityLock{g_config.surface.type == AURORA_SURFACE_SDL_MANAGED};
+  auto startupSurface = create_surface(g_instance, g_config.surface, "Startup surface");
   if (!startupSurface && g_config.surface.type != AURORA_SURFACE_HEADLESS) {
     return false;
   }
