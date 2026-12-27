@@ -3,6 +3,9 @@
 // theirs to the host, which passes everybody's on; a PC that lacks somebody's next reading waits. Packets are UDP and may get lost: each
 // one repeats everything that the other side has not confirmed yet.
 #include "online.hpp"
+#ifdef __ANDROID__
+#include "../android/android.hpp"
+#endif
 #include "menu.hpp"
 #include "host.h"
 #include "lobby_page.hpp"
@@ -787,6 +790,9 @@ void restart(bool online) {
   if (online) command.push_back("--online");
   command.push_back(nullptr);
   port_let_go();
+#ifdef __ANDROID__
+  android::restart(online, SDL_GetEnvironmentVariable(s_environment, "FZGX_ONLINE_NOTE"));
+#endif
   host_become(command.data(), SDL_GetEnvironmentVariables(s_environment));
   const SDL_PropertiesID how = SDL_CreateProperties();
   SDL_SetPointerProperty(how, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, command.data());

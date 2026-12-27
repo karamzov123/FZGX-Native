@@ -1,3 +1,4 @@
+#include "first_start.hpp"
 #include "lobby_page.hpp"
 #include "menu.hpp"
 
@@ -71,9 +72,7 @@ void back() {
 }
 
 std::string last_file() {
-  std::string name;
-  if (char* folder = SDL_GetPrefPath(nullptr, "fzgx")) name = std::string(folder) + "last_host.txt", SDL_free(folder);
-  return name;
+  return data_folder() + "last_host.txt";
 }
 } // namespace
 

@@ -1,0 +1,30 @@
+#!/bin/sh
+# tools/package_android.sh BUILD OUTPUT.apk: makes the app from a build for Android. No Gradle: the SDK's own tools are enough.
+# ANDROID_HOME: the SDK (default: ~/Android/Sdk). KEYSTORE and KEYSTORE_PASS: the key it is signed with (default: a new one for tests).
+# RELEASE=1 leaves out what tests need.
+set -e
+here=$(cd "$(dirname "$0")/.." && pwd)
+build=$(cd "$1" && pwd)
+case $2 in /*) out=$2 ;; *) out=$PWD/$2 ;; esac
+sdk=${ANDROID_HOME:-$HOME/Android/Sdk}
+tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)
+platform=$(ls -d "$sdk"/platforms/android-* | sort -V | tail -1)/android.jar
+strip=$(ls "$sdk"/ndk/*/toolchains/llvm/prebuilt/*/bin/llvm-strip | sort -V | tail -1)
+java=$(sed -n 's/^AURORA_SDL3_JAVA_SOURCE_DIR:INTERNAL=//p' "$build/CMakeCache.txt")
+work=$(mktemp -d "$build/apk.XXXXXX")
+mkdir -p "$work/classes" "$work/lib/arm64-v8a" "$work/assets"
+for name in fzgx loader; do "$strip" -o "$work/lib/arm64-v8a/lib$name.so" "$build/lib$name.so"; done
+cp "$build/initial_pipeline_cache.db" "$work/assets/"
+javac -nowarn -source 17 -target 17 -classpath "$platform" -d "$work/classes" $(find "$java" "$here/extern/aurora/platforms/android/java" "$here/src/android/java" -name '*.java') 2>&1 |
+    grep -v '^Note:\|^warning:\|warnings\{0,1\}$' || true
+"$tools/d8" --release --min-api 29 --lib "$platform" --output "$work" $(find "$work/classes" -name '*.class')
+[ -n "$RELEASE" ] || debug=--debug-mode
+"$tools/aapt2" link $debug -o "$work/app.apk" --manifest "$here/src/android/AndroidManifest.xml" -I "$platform" -A "$work/assets" -0 db
+(cd "$work" && zip -q app.apk classes.dex && zip -q -0 app.apk lib/arm64-v8a/*.so)
+"$tools/zipalign" -f -P 16 4 "$work/app.apk" "$work/aligned.apk"
+if [ -z "$KEYSTORE" ]; then
+    KEYSTORE=$build/test.keystore KEYSTORE_PASS=android
+    [ -f "$KEYSTORE" ] || keytool -genkeypair -keystore "$KEYSTORE" -storepass android -alias fzgx -keyalg RSA -validity 10000 -dname CN=test > /dev/null 2>&1
+fi
+export KEYSTORE_PASS
+"$tools/apksigner" sign --ks "$KEYSTORE" --ks-pass env:KEYSTORE_PASS --out "$out" "$work/aligned.apk"

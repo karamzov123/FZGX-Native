@@ -1,6 +1,9 @@
 // The port reads a folder that tools/import_disc.py wrote. Given a disc image (.iso, .gcm, .rvz and others that nod reads), or
 // asked for one on the first start, this unpacks it if it has to and runs that tool.
 #include "first_start.hpp"
+#ifdef __ANDROID__
+#include "../android/android.hpp"
+#endif
 
 #include <SDL3/SDL.h>
 #include <nod.h>
@@ -129,12 +132,20 @@ void warn(const std::string& text) {
   if (!std::getenv("FZGX_HEADLESS")) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "F-Zero GX", text.c_str(), nullptr);
 }
 
-fs::path data_folder() {
+} // namespace
+
+std::string data_folder() {
+#ifdef __ANDROID__
+  return android::folder();
+#else
   char* data = SDL_GetPrefPath(nullptr, "fzgx");
-  const fs::path home = data ? data : ".";
+  const std::string home = data ? data : "./";
   SDL_free(data);
   return home;
+#endif
 }
+
+namespace {
 
 // Records and ghosts of a changed course or machine say nothing about the real ones.
 bool changes_records(const fs::path& ready) {
@@ -217,7 +228,7 @@ void find_game_files(int argc, char** argv) {
     if (again) fs::remove_all(old);
   }
   set_variable("FZGX_DISC", folder.string());
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
   if (!std::getenv("FZGX_SAVES")) set_variable("FZGX_SAVES", home.string());
 #endif
 }

@@ -2,6 +2,8 @@ cmake_minimum_required(VERSION 3.25)
 project(fzgx-pc LANGUAGES C CXX)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)          # nothing here has any, and a build for Android would find those of the PC
+set(CMAKE_CXX_MODULE_STD OFF)
 set(AURORA_ENABLE_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
 set(CMAKE_FIND_PACKAGE_TARGETS_GLOBAL ON)     # nod::nod, for first_start.cpp
@@ -9,6 +11,12 @@ if(MINGW)       # the libraries that Aurora downloads for Windows have Microsoft
   set(CMAKE_SHARED_LIBRARY_PREFIX "")
   set(CMAKE_IMPORT_LIBRARY_PREFIX "")
   set(CMAKE_IMPORT_LIBRARY_SUFFIX ".lib")
+endif()
+if(ANDROID)
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fexperimental-library>)          # std::jthread
+  add_link_options(-fexperimental-library)
+  set(AURORA_SDL3_PROVIDER vendor CACHE STRING "" FORCE)
+  set(CMAKE_DISABLE_FIND_PACKAGE_PkgConfig ON)          # it knows the PC's libraries, not Android's
 endif()
 add_subdirectory(extern/aurora EXCLUDE_FROM_ALL)
 
@@ -33,7 +41,7 @@ file(CONFIGURE OUTPUT ${FZGX_GENERATED}/sdk_addresses.h CONTENT "${_header}" @ON
 
 # Flags every game file needs: it is C11 for MWCC's memory model, with its own C library headers.
 add_library(game_flags INTERFACE)
-target_include_directories(game_flags INTERFACE ${FZGX}/include ${FZGX_GENERATED})
+target_include_directories(game_flags INTERFACE $<$<BOOL:${ANDROID}>:${CMAKE_SOURCE_DIR}/src/android/include> ${FZGX}/include ${FZGX_GENERATED})
 target_compile_definitions(game_flags INTERFACE BUILD_VERSION=${FZGX_VERSION} VERSION_${FZGX_REGION}
   # Its own sort and mathematics: C libraries differ in the order of equal entries, such as the starting grid, and in last digits.
   acos=game_acos copysign=game_copysign cos=game_cos cosf=game_cosf errno=game_errno floor=game_floor frexp=game_frexp ldexp=game_ldexp
@@ -43,7 +51,11 @@ if(FZGX_CHECK)
   add_compile_options($<$<COMPILE_LANGUAGE:C>:-fsanitize=integer-divide-by-zero,null,bounds>)
   add_link_options(-fsanitize=undefined)
 endif()
-target_compile_options(game_flags INTERFACE -ffreestanding -fno-strict-aliasing -fno-math-errno -fno-common -fwrapv $<$<C_COMPILER_ID:GNU>:-fno-aggressive-loop-optimizations> -fno-pie -w
+target_compile_options(game_flags INTERFACE -ffreestanding -fno-strict-aliasing -fno-math-errno -fno-common -fwrapv $<$<C_COMPILER_ID:GNU>:-fno-aggressive-loop-optimizations> -w
+  # The same numbers on every processor, for races online: ARM would join a product and a sum, and has another char.
+  -ffp-contract=off -fsigned-char
+  # Android wants code that runs at any address, and its checks of buffers need its own limits.h.
+  $<IF:$<BOOL:${ANDROID}>,-fPIC;-U_FORTIFY_SOURCE;-fno-data-sections,-fno-pie>
   $<$<BOOL:${MINGW}>:-mno-ms-bitfields>
   -include ${CMAKE_SOURCE_DIR}/src/platform/game_prefix.h)
 
@@ -178,7 +190,14 @@ foreach(_m car_colchg customize interview movie movie_module option pilotpoint p
 endforeach()
 
 set_source_files_properties(src/platform/smooth.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/extern/aurora/lib)
-add_executable(fzgx src/platform/main.cpp src/platform/online.cpp src/platform/first_start.cpp src/platform/settings.cpp src/platform/menu.cpp src/platform/lobby_page.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> $<TARGET_OBJECTS:host> ${MODULE_OBJECTS})
+if(ANDROID)
+  add_library(fzgx SHARED src/android/restart.cpp)
+  add_library(loader SHARED src/android/loader.c src/platform/host_linux.c)
+  target_link_libraries(loader PRIVATE dl log)
+else()
+  add_executable(fzgx)
+endif()
+target_sources(fzgx PRIVATE src/platform/main.cpp src/platform/online.cpp src/platform/first_start.cpp src/platform/settings.cpp src/platform/menu.cpp src/platform/lobby_page.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> $<TARGET_OBJECTS:host> ${MODULE_OBJECTS})
 target_compile_definitions(fzgx PRIVATE FZGX_SOURCE_DIR="${CMAKE_SOURCE_DIR}" FZGX_REGION="${FZGX_REGION}")
 # Players online need the same version.
 find_package(Git QUIET)
@@ -192,7 +211,9 @@ if(WIN32)
   target_link_libraries(fzgx PRIVATE ws2_32)
 endif()
 list(GET _programs ${FZGX_VERSION} _program)
-set_target_properties(fzgx PROPERTIES OUTPUT_NAME ${_program})
+if(NOT ANDROID)
+  set_target_properties(fzgx PROPERTIES OUTPUT_NAME ${_program})
+endif()
 # Every shader the game was seen to need. They are compiled at the first start, so that no picture waits for one later.
 configure_file(data/initial_pipeline_cache.db initial_pipeline_cache.db COPYONLY)
 target_link_libraries(fzgx PRIVATE nod::nod gx_bridge aurora::core aurora::gx aurora::vi aurora::pad)
@@ -205,6 +226,9 @@ if(WIN32)
   target_sources(fzgx PRIVATE src/platform/fzgx.rc)
   include(extern/aurora/cmake/AuroraCopyRuntimeDLLs.cmake)
   aurora_copy_runtime_dlls(fzgx)
+elseif(ANDROID)
+  # src/android/loader.c puts it below 4 GB.
+  target_link_options(fzgx PRIVATE -Wl,--gc-sections,-Bsymbolic,--version-script=${CMAKE_SOURCE_DIR}/src/android/exports.txt)
 else()
   target_link_options(fzgx PRIVATE -no-pie -Wl,--gc-sections)
 endif()

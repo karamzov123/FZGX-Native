@@ -15,6 +15,10 @@
 #include "first_start.hpp"
 #include "online.hpp"
 #include "settings.hpp"
+#ifdef __ANDROID__
+#include "../android/android.hpp"
+#include <SDL3/SDL_main.h>
+#endif
 #include <cstdio>
 #include <cstdlib>
 
@@ -46,7 +50,9 @@ static void bind_keyboard() {
 }
 
 int main(int argc, char** argv) {
-#ifdef _WIN32
+#ifdef __ANDROID__
+  android::write_log();
+#elif defined(_WIN32)
   std::setvbuf(stdout, nullptr, _IONBF, 0);     // it has no buffer by lines
 #else
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
@@ -61,6 +67,10 @@ int main(int argc, char** argv) {
   config.windowWidth = 1280;
   config.windowHeight = 720;
   settings::load(config);
+#ifdef __ANDROID__
+  const std::string shaders = android::resources();
+  config.resourcesPath = shaders.c_str();
+#endif
   if (settings::mods()) find_mods();
   if (std::getenv("FZGX_HEADLESS")) {
     // A test must not take the player's controller: one that crashes would leave its motor running.

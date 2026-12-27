@@ -1,4 +1,5 @@
 // The settings: a text file of name=value lines in the folder of the saves. menu.cpp shows them.
+#include "first_start.hpp"
 #include "settings.hpp"
 #include "menu.hpp"
 #include "online.hpp"
@@ -147,7 +148,7 @@ extern "C" int port_language() {
 
 void load(AuroraConfig& config) {
   if (!std::getenv("FZGX_HEADLESS")) {
-    if (char* folder = SDL_GetPrefPath(nullptr, "fzgx")) s_file = std::string(folder) + "settings.txt", SDL_free(folder);
+    s_file = data_folder() + "settings.txt";
     if (FILE* f = std::fopen(s_file.c_str(), "r")) {
       char text[2048];
       read_pairs(std::string(text, std::fread(text, 1, sizeof text, f)));
@@ -163,7 +164,7 @@ void load(AuroraConfig& config) {
   config.startFullscreen = value(FULLSCREEN);
   // FZGX_DUMP_TEXTURES=1 writes the game's textures to texture_dumps in the folder of the settings, with the names a pack has to use.
   config.allowTextureDumps = std::getenv("FZGX_DUMP_TEXTURES") != nullptr;
-  if (char* folder = SDL_GetPrefPath(nullptr, "fzgx")) s_pack = std::string(folder) + "textures", SDL_free(folder);
+  s_pack = data_folder() + "textures";
   config.imGuiInitCallback = menu::load_font;
 }
 
