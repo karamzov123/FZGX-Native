@@ -9,6 +9,8 @@ permissions:
 env:
   MINGW: 20261215
   MINGW_SHA256: 7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be
+  LINUX_PYTHON: 20261215/cpython-3.13.18+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
+  LINUX_PYTHON_SHA256: ff74eb4cbfedf13968cb04545b4626bbcd1c05bf976f7dbaa625cb5143ef44b7
   PYTHON_VERSION: 3.13.9
   PYTHON_SHA256: 91d828c2da3a029b41699e918674a0cb379c02cf20dab9c501306885f837402a
   ANDROID_PYTHON_VERSION: 3.14.11
@@ -27,11 +29,20 @@ jobs:
             libx11-xcb-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libdrm-dev libgbm-dev \
             libgl1-mesa-dev libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev libpipewire-0.3-dev libwayland-dev libdecor-0-dev liburing-dev
       - run: cmake -B out -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_BUILD_RPATH='$ORIGIN' -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON
-      - run: for region in GFZE01 GFZP01 GFZJ01; do cmake -DFZGX_REGION=$region out && cmake --build out --target fzgx || exit 1; done
+      - run: for region in GFZE01 GFZP01 GFZJ01; do cmake -DFZGX_REGION=$region out && cmake --build out --target fzgx maker || exit 1; done
       - run: ldd out/fzgx
-      - run: tools/package.sh out fzgx-native-linux && tar -czf fzgx-native-linux.tar.gz fzgx-native-linux
+      - name: Python for the download
+        run: |
+          curl -sSfLo python.tar.gz "https://github.com/astral-sh/python-build-standalone/releases/download/$LINUX_PYTHON"
+          echo "$LINUX_PYTHON_SHA256  python.tar.gz" | sha256sum -c
+          tar -xf python.tar.gz -C /tmp
+      - run: PYTHON=/tmp/python tools/package.sh out fzgx-native-linux && tar -czf fzgx-native-linux.tar.gz fzgx-native-linux
       - name: It starts and asks for the disc image
-        run: cd "$(mktemp -d)" && for name in fzgx fzgx-europe fzgx-japan; do (FZGX_HEADLESS=1 "$GITHUB_WORKSPACE/fzgx-native-linux/$name" 2>&1 || true) | grep 'No game files' || exit 1; done
+        run: |
+          download=$PWD/fzgx-native-linux; cd "$(mktemp -d)"
+          for name in fzgx fzgx-europe fzgx-japan; do (FZGX_HEADLESS=1 "$download/parts/$name" 2>&1 || true) | grep 'No game files' || exit 1; done
+          (FZGX_HEADLESS=1 "$download/make-fzero-gx" 2>&1 || true) | grep 'IMAGE FOLDER'
+          (env -i "$download/parts/python/bin/python3" "$download/parts/tools/import_disc.py" 2>&1 || true) | grep 'disc image'
       - uses: actions/upload-artifact@v7
         with: {name: linux, path: fzgx-native-linux.tar.gz}
   windows:
@@ -48,7 +59,7 @@ jobs:
           mkdir /tmp/mingw && tar -xf mingw.tar.xz -C /tmp/mingw --strip-components=1 && unzip -q python.zip -d /tmp/python
           echo MINGW_ROOT=/tmp/mingw >> "$GITHUB_ENV"
       - run: cmake -B out -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw.cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON -DFETCHCONTENT_BASE_DIR=$PWD/out-deps
-      - run: for region in GFZE01 GFZP01 GFZJ01; do cmake -DFZGX_REGION=$region out && cmake --build out --target fzgx || exit 1; done
+      - run: for region in GFZE01 GFZP01 GFZJ01; do cmake -DFZGX_REGION=$region out && cmake --build out --target fzgx maker || exit 1; done
       - run: PYTHON=/tmp/python STRIP=/tmp/mingw/bin/llvm-strip DEPS=out-deps tools/package.sh out fzgx-native-windows && zip -qr fzgx-native-windows.zip fzgx-native-windows
       - uses: actions/upload-artifact@v7
         with: {name: windows, path: fzgx-native-windows.zip}
@@ -84,10 +95,12 @@ jobs:
         run: |
           7z x fzgx-native-windows.zip > /dev/null
           for name in fzgx fzgx-europe fzgx-japan; do
-            (FZGX_HEADLESS=1 fzgx-native-windows/$name.exe 2>&1 || true) | tee log
+            (FZGX_HEADLESS=1 fzgx-native-windows/parts/$name.exe 2>&1 || true) | tee log
             grep 'No game files' log
           done
-          (fzgx-native-windows/python/python.exe fzgx-native-windows/tools/import_disc.py 2>&1 || true) | tee log
+          (FZGX_HEADLESS=1 fzgx-native-windows/make-fzero-gx.exe 2>&1 || true) | tee log
+          grep 'IMAGE FOLDER' log
+          (fzgx-native-windows/parts/python/python.exe fzgx-native-windows/parts/tools/import_disc.py 2>&1 || true) | tee log
           grep 'disc image' log
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -98,6 +111,6 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with: {merge-multiple: true}
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease --title "$GITHUB_REF_NAME" --notes "On Windows and Linux, unpack it and start fzgx, or fzgx-europe or fzgx-japan for a disc of that region. You need your own disc image (.iso or .rvz); the first start asks for it. The Linux one also needs Python 3. On Android, install the .apk (USA version only)." fzgx-native-*
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease --title "$GITHUB_REF_NAME" --notes "On Windows and Linux, unpack it and start make-fzero-gx, which makes the game from your own disc image (.iso or .rvz; USA, Europe or Japan). Afterwards you need neither the download nor the image. On Android, install the .apk; its first start asks for the image." fzgx-native-*
         env:
           GH_TOKEN: ${{ github.token }}

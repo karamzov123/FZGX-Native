@@ -217,7 +217,7 @@ void set_note(const std::string& text) { std::fprintf(stderr, "online: %s\n", te
 
 std::string reason(int why) {
   switch (why) {
-  case OTHER_VERSION: return "The host has another version or region of this program. Everybody needs the same one.";
+  case OTHER_VERSION: return "The host's game is another region, or an older or newer version that races differently. Everybody needs the same region and the newest version.";
   case OTHER_FILES:
     if (std::getenv("FZGX_CHANGED_FILES")) return "You have mods on and the host does not have the same ones. The settings, page Game, turn them off.";
     return "The host's game files or mods are not the same as yours.";

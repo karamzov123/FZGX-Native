@@ -30,7 +30,7 @@ This is the real game, compiled for your device from its [complete decompilation
 - Saves in the console's own format
 
 > [!IMPORTANT]
-> No game data is in this repository or the app. You need your own copy of the disc, USA version (`GFZE01`).
+> No game data is in this repository or the app. You need your own copy of the disc: USA (`GFZE01`), Europe (`GFZP01`) or Japan (`GFZJ01`).
 
 ## Quick start
 
@@ -38,7 +38,8 @@ It needs Android 10, a 64-bit ARM processor, Vulkan 1.1 and 1.6 GB of space.
 
 1. Download `fzgx-native-android.apk` from [Releases](https://github.com/karamzov123/fzgx-native/releases) on the device and open it. Android asks once whether your browser may install apps.
 2. Copy your disc image (`.iso`, `.gcm` or `.rvz`) to the device.
-3. Start the app and choose the image. Its files are prepared once, and then the graphics; each takes about a minute. The image is not needed after that.
+3. Start the app and choose the image. Its files are prepared once, and then the graphics; each takes about a minute. The image is not needed after that; the app is.
+   For another region, change "Game version" in the settings, page Game, and start the app again: it asks for that image.
 4. Play. Z and Start together open the settings, or touch the screen and then the button with three lines.
 
 ## How far it is
@@ -49,7 +50,8 @@ This is a prerelease: please [report](https://github.com/karamzov123/fzgx-native
 |---|---|
 | Tried on | One device so far: Retroid Pocket Duo Lite Plus, Android 16 |
 | Tried and working | Three Grand Prix races in a row, Practice, VS Battle online against a PC, preparing `.iso` and `.rvz`, on-screen buttons |
-| Not tried yet | Phones, mods, texture packs, the European and Japanese versions, Story |
+| Tried shortly | A European race, Story chapter 2, a custom track, a texture pack |
+| Not tried yet | Phones, the Japanese version |
 
 ## Online play
 
@@ -59,7 +61,7 @@ VS Battle for two to four friends, on Android, Windows and Linux in any mix. Ope
 2. The others enter both and choose "Join".
 3. The host starts when everybody is listed. Everyone moves through the menus together; choose VS Battle.
 
-- Everybody needs the same version of this program, the same region of the game and the same mods.
+- Everybody needs the same region of the game and the same mods. Versions may differ as long as they race the same.
 - Your buttons count 1 or 2 frames later than offline in a home network, more over a longer line.
 - The rest is as on the PC: see [Online play](../README.md#online-play) there, also for playing between two homes.
 
@@ -94,7 +96,7 @@ Everything is in `Android/data/org.fzgxnative.game/files`, which a PC sees over 
 | | |
 |---|---|
 | `card_a` | The memory card: one `.gci` file per save, as on the PC and in Dolphin's GCI folders |
-| `disc` | The game's prepared files |
+| `disc`, `disc-europe`, `disc-japan` | The game's prepared files, of each region that you chose |
 | `settings.txt` | The settings |
 | `log.txt` | What to add to a report |
 

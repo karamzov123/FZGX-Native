@@ -45,7 +45,9 @@ add_library(game_flags INTERFACE)
 target_include_directories(game_flags INTERFACE $<$<BOOL:${ANDROID}>:${CMAKE_SOURCE_DIR}/src/android/include> ${FZGX}/include ${FZGX_GENERATED})
 target_compile_definitions(game_flags INTERFACE BUILD_VERSION=${FZGX_VERSION} VERSION_${FZGX_REGION}
   # Its own sort and mathematics: C libraries differ in the order of equal entries, such as the starting grid, and in last digits.
+  # And its kinds of letters, which would stand in the way of the C library's own on Windows.
   acos=game_acos copysign=game_copysign cos=game_cos cosf=game_cosf errno=game_errno floor=game_floor frexp=game_frexp ldexp=game_ldexp
+  isalpha=game_isalpha isdigit=game_isdigit isspace=game_isspace isupper=game_isupper isxdigit=game_isxdigit tolower=game_tolower toupper=game_toupper
   log=game_log log10=game_log10 pow=game_pow powf=game_powf qsort=game_qsort sin=game_sin sinf=game_sinf tan=game_tan tanf=game_tanf)
 option(FZGX_CHECK "report divisions by zero, NULL accesses and indexes out of bounds in the game's code" OFF)
 if(FZGX_CHECK)

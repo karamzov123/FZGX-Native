@@ -21,12 +21,19 @@ starting from a disc image. The game's logic stays at 60 steps a second: `smooth
 - The delay online, over 1 or 2 frames: only a look ahead (rollback) could hide the rest. It needs the whole state of the game saved and
   brought back within a frame, sound and drawing left out while it catches up.
 
+**The maker (src/maker/maker.cpp).** The download makes a game and is not needed afterwards. It reads the region from the disc image, prepares
+the files (game_files.cpp) and puts them with that region's program, its libraries and Python, which mods need, into one folder. The app
+for Android cannot do that: it holds the program of each region and stays.
+
 **Mods (`find_mods` in first_start.cpp, `prepare_mods` in tools/import_disc.py).** A mod is a folder with files of the console's disc. They go
 through the importer like the disc's own, into `mods-ready-REGION`, and only when they changed. disc.c then opens them in place of the disc's
 files. Nothing else in the game knows of them. What cannot be read is left out and named in a message; the original file stays.
 Records of a changed course would spoil the real ones, so the game then uses a copy of the save. A race's two heaps are 32 MB larger than on the
 console (`room_prefix.h`), where they hold just what the disc's courses need: a large course before a large background did not fit. Tried: each of
 the 35 courses in the place of Mute City. Only 37 and 38 fail: their rocks and shadows need the Story mission.
+
+**Who can play together.** CMakeLists.txt makes a checksum of the sources that decide how a race goes; players need the same one, not the
+same commit. The checksums of the race during play would show what it misses. router.cpp opens the host's port (miniupnpc).
 
 **Online play (online.cpp, views.c).** Every PC runs the whole game, menus included, and only what the controllers say travels. Given the same
 controllers, two copies do the same, on Linux and Windows alike, as long as time follows the frames (as with `FZGX_FIXED_CLOCK`), the game's own sort and

@@ -40,9 +40,13 @@ This is the real game, compiled for your PC or Android device from its [complete
 
 On Android, follow [its own page](docs/ANDROID.md#quick-start). On Windows and Linux:
 
-1. Get the package for your system from the [releases](https://github.com/karamzov123/fzgx-native/releases) and unpack it. The Linux one also needs Python 3.
-2. Start `fzgx`, or `fzgx-europe` or `fzgx-japan` for a disc of that region.
-3. Choose your disc image (`.iso` or `.rvz`). Its files are prepared once, which takes a few seconds and 1.6 GB.
+1. Get the package for your system from the [releases](https://github.com/karamzov123/fzgx-native/releases) and unpack it.
+2. Start `make-fzero-gx` and choose your disc image (`.iso` or `.rvz`), or drop it on the window. It sees which region it is.
+3. Choose where to put the game. It gets a folder of its own there, 1.7 GB, with everything in it. Start `F-Zero GX` in that folder.
+
+The game stands on its own: you can delete the download and the disc image, and move the folder. For a newer version, start its `make-fzero-gx`
+and choose "Update a game"; the game's files stay. Saves and settings are not in the folder ([Saves](#saves)), so they stay too. When you
+come from version 0.1.5 or older, your saves are found, and the folders `disc`, `disc-europe` and `disc-japan` beside them are not needed any more.
 
 **F1**, or Z and Start together on a controller, opens the settings. **F11** or Alt+Enter: fullscreen.
 
@@ -63,17 +67,17 @@ This is a prerelease: please [report](https://github.com/karamzov123/fzgx-native
 
 VS Battle for two to four friends, with or without computer drivers. Open the settings (**F1**), turn to the page "Online" and choose "Play online".
 
-1. One player chooses "Host a game" and gives the others their address and the join code that the lobby shows.
-2. The others type both and choose "Join".
+1. One player chooses "Host a game", then "Copy the invitation", and sends that to the others.
+2. The others copy it, paste it into the address, which fills in the join code too, and choose "Join". Typing both works as well.
 3. The host starts when everybody is listed. Everyone moves through the menus together; choose VS Battle.
 
 - A controller is enough: letters appear on the screen for the address and the code. The last address is remembered.
-- Everybody needs the same version of this program, the same region of the game and the same mods.
-- The host's UDP port 7475 has to be reachable: forward it in the router, or use a network such as Tailscale or ZeroTier. At home, the address in the local network is enough.
+- Everybody needs the same region of the game and the same mods. Versions may differ as long as they race the same; if they do not, the game says so.
+- The host's router is asked to open UDP port 7475 (UPnP) while the game runs. When it does not, the lobby says so: open the port in the router, or use a network such as Tailscale or ZeroTier. Some providers share one address among homes, and then another player has to be the host. At home, the address in the local network is enough.
 - Your buttons count a little later than offline: 1 or 2 frames in a home network, about 3 over a line that takes 40 ms each way. The game keeps it as short as the line allows.
 - When a guest leaves, the others race on. When the host leaves, the game ends. Nobody can join a game that has started.
 - Everything is unlocked, and nothing is saved: your own save is not used.
-- From a terminal: `fzgx --host`, `fzgx --join ADDRESS CODE`. The address can be `ADDRESS:PORT`. `FZGX_PORT` changes the port.
+- From a terminal in the game's folder: `"./F-Zero GX" --host`, `"./F-Zero GX" --join ADDRESS CODE`. The address can be `ADDRESS:PORT`. `FZGX_PORT` changes the port.
 
 ## Mods and custom tracks
 
@@ -93,7 +97,7 @@ mods/
 - With changed courses or machine values, the game plays on a copy of your save in `mods-saves`, so your records stay what they are.
 - A track takes the place of one of the game's own, with its name, sky and music. Courses of Story missions need their own mission.
 - Changes to the console's program (`.dol`, `.rel`, cheat codes) cannot work here, and the game says so.
-- Is the mod a patch for a disc image? Patch your image, and start the game with it and another `FZGX_DISC` folder.
+- Is the mod a patch for a disc image? Patch your image, and make another game from it.
 
 This is new: it was tried with the game's own courses in each other's places. If a track does not load, please open an issue.
 
@@ -153,7 +157,7 @@ A folder `card_b` next to it is a card in slot B. `FZGX_SAVES` names another pla
 
 ## Build it yourself
 
-Needs a C and C++ compiler, CMake 3.25, Ninja and Python 3.
+Needs a C and C++ compiler, CMake 3.25, Ninja and Python 3. `tools/package.sh` makes the download with `make-fzero-gx` (target `maker`) from it.
 
 ```sh
 git clone https://github.com/karamzov123/fzgx-native.git && cd fzgx-native
@@ -163,7 +167,7 @@ ninja -C build/dev fzgx
 build/dev/fzgx path/to/disc.iso     # or .rvz; later just build/dev/fzgx
 ```
 
-The first start prepares the game's files in `~/.local/share/fzgx/disc` (1.6 GB); the disc image is not needed after that. Without a disc
+A program that you build reads the game's files from the folder `game` beside it, if there is one. Otherwise its first start prepares them in `~/.local/share/fzgx/disc` (1.6 GB); the disc image is not needed after that. Without a disc
 image it asks for one. `-DFZGX_REGION=GFZP01` or `GFZJ01` builds `fzgx-europe` or `fzgx-japan`, whose files go to `disc-europe` and `disc-japan`.
 The European game always runs at 60 Hz. It starts a new save in the language of your system; its Options have the others. `FZGX_DISC` names another folder for the files.
 
