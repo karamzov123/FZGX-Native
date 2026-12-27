@@ -30,7 +30,8 @@ javac -nowarn -source 17 -target 17 -classpath "$platform" -d "$work/classes" $(
     grep -v '^Note:\|^warning:\|warnings\{0,1\}$' || true
 "$tools/d8" --release --min-api 29 --lib "$platform" --output "$work" $(find "$work/classes" -name '*.class')
 [ -n "$RELEASE" ] || debug=--debug-mode
-"$tools/aapt2" link $debug -o "$work/app.apk" --manifest "$here/src/android/AndroidManifest.xml" -I "$platform" -A "$work/assets" -0 db
+"$tools/aapt2" compile --dir "$here/src/android/res" -o "$work/res.zip"
+"$tools/aapt2" link $debug -o "$work/app.apk" "$work/res.zip" --manifest "$here/src/android/AndroidManifest.xml" -I "$platform" -A "$work/assets" -0 db
 (cd "$work" && zip -q app.apk classes.dex && zip -q -0 app.apk lib/arm64-v8a/*.so)
 "$tools/zipalign" -f -P 16 4 "$work/app.apk" "$work/aligned.apk"
 if [ -z "$KEYSTORE" ]; then

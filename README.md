@@ -8,7 +8,7 @@
 [![Release](https://img.shields.io/github/v/release/karamzov123/fzero-gx-pc?include_prereleases&label=download&color=e60033)](https://github.com/karamzov123/fzero-gx-pc/releases)
 ![Windows and Linux](https://img.shields.io/badge/runs%20on-Windows%20%7C%20Linux-2b6cb0)
 
-[Download](https://github.com/karamzov123/fzero-gx-pc/releases) · [Quick start](#quick-start) · [Online play](#online-play) · [Mods](#mods-and-custom-tracks) · [Controls](#controls) · [Build it](#build-it-yourself)
+[Download](https://github.com/karamzov123/fzero-gx-pc/releases) · [Quick start](#quick-start) · [Online play](#online-play) · [Mods](#mods-and-custom-tracks) · [Controls](#controls) · [Build it](#build-it-yourself) · [Android](docs/ANDROID.md)
 
 <img src="docs/pictures/aeropolis.jpg" width="100%" alt="The Red Gazelle leans into a bend in Aeropolis at 1070 km/h">
 
@@ -31,7 +31,7 @@ This is the real game, compiled for your PC from its [complete decompilation](ht
 - Optional unlock of all content, without changing your save
 - Saves in the console's own format
 - USA, European and Japanese versions
-- Android, in the making: build it yourself for now
+- [Android](docs/ANDROID.md), with on-screen buttons: build it yourself for now
 
 > [!IMPORTANT]
 > No game data is in this repository or its downloads. You need your own copy of the disc: USA (`GFZE01`), Europe (`GFZP01`) or Japan (`GFZJ01`).

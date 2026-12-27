@@ -58,7 +58,7 @@ frames and so everybody's clocks, so what is ready used to run out or pile up: n
 starts it again for online play. SDL's file dialog gives a document without a path, so an image is an open file there ("fd:N"). The app brings
 python.org's Python for `import_disc.py`: 55 s on a Retroid Pocket Duo Lite Plus, with the same 4607 files as on a PC, from .iso and .rvz.
 `touch.cpp` draws the on-screen buttons. Build with the NDK (`cmake -S . -B build/arm` with its toolchain file, targets `fzgx loader python`),
-then `tools/package_android.sh`. To do: a key for releases and a package from CI, an icon, mods and the other two regions tried there.
+then `tools/package_android.sh`. To do: a key for releases and a package from CI, mods and the other two regions tried there.
 
 **Speed (measured 2026-12-26, 30 cars, one frame of the 16.7 ms there are).** 1.6 ms of the game's thread before, of which about two thirds
 went into reading the draw commands and little into the game's own logic. Now 1.2 ms:
