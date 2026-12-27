@@ -36,14 +36,30 @@ void port_view_layout(void) {
     for (i = 0; i < m->view_count; i++) game_camera_entries[i].asp = get_aspect_ratio();
 }
 
+/* Moves a part towards a point of the screen and makes it smaller by as much. */
+static void shrink(FontDrawPacket *p, f32 scale, f32 x, f32 y) {
+    p->x = x + (p->x - x) * scale;
+    p->y = y + (p->y - y) * scale;
+    p->scale_x *= scale;
+    p->scale_y *= scale;
+    if (p->flags & SPRITE_WIDE_ANCHOR) p->wide_anchor_x = x + (p->wide_anchor_x - x) * scale;
+}
+
+/* A quarter twice as large fills the screen, but its display is made for a small part of it: then it gets the size and the
+ * margins that it has for one player. */
 static int enlarge(FontDrawPacket *p) {
     const f32 left = in_view & 1 ? 320.0f : 0.0f, top = in_view & 2 ? 240.0f : 0.0f;
-    if (!(p->flags & SPRITE_FONT_GLYPH) && p->image == BMP_RAC_PARTITION) return 0;
+    const u32 image = p->flags & SPRITE_FONT_GLYPH ? 0 : p->image;
+    if (image == BMP_RAC_PARTITION) return 0;
     p->x = (p->x - left) * 2.0f;
     p->y = (p->y - top) * 2.0f;
     p->scale_x *= 2.0f;
     p->scale_y *= 2.0f;
     if (p->flags & SPRITE_WIDE_ANCHOR) p->wide_anchor_x = (p->wide_anchor_x - left) * 2.0f;
+    if (p->flags & SPRITE_WIDE_ANCHOR && image >> 8 == IMAGE_GROUP_RAC)      /* in a corner: energy, lap, place, speed */
+        shrink(p, 0.6f, p->wide_anchor_x > 320.0f ? 570.0f : 73.0f, p->y < 240.0f ? 5.0f : 470.0f);
+    else if (image == BMP_RAC_CHECK || image == BMP_REVERSE) shrink(p, 0.625f, p->x, p->y);
+    else shrink(p, 0.625f, 320.0f, 150.0f);     /* messages: the game makes them 0.8 times as large in split screen */
     return 1;
 }
 
