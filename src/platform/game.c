@@ -101,6 +101,21 @@ static int parse_u32(const char **p, int *out) {
     return any;
 }
 
+#include "game/race_result.h"
+/* FZGX_PODIUM="pilot:pilot:pilot" (0 to 40) goes from the title to the debug menu that the game still has for the end of a cup;
+ * A shows it with these three. */
+static void port_podium_frame(void) {
+    static int state = -1, pilots[3];
+    if (state < 0) {
+        const char *p = getenv("FZGX_PODIUM");
+        state = p && parse_u32(&p, &pilots[0]) && *p++ == ':' && parse_u32(&p, &pilots[1]) && *p++ == ':' && parse_u32(&p, &pilots[2]);
+    }
+    if (!state) return;
+    if (mode_current == MD_TITLE && mode_next == -1 && mode_next_submode == -1) mode_next = MD_WINNING;
+    if (mode_current == MD_WINNING && mode_current_submode == SMD_WIN_MENU)
+        for (int i = 0; i < 3; ++i) game_race_result.entries[i].type = game_race_result.entries[i].car = pilots[i];
+}
+
 static void port_direct_start_frame(void) {
     /* state: -3 = unparsed, -1 = disabled/done, -2 = race mode requested, >=0 = frames at title */
     static int state = -3;
@@ -238,6 +253,7 @@ void port_test_frame(void) {
     follow_aspect();
     port_view_layout();
     port_direct_start_frame();
+    port_podium_frame();
     car = car_get_first_body();
     trace_state(car);
     trace_faces();

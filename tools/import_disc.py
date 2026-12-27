@@ -372,6 +372,7 @@ def one(job):
 
 
 FORMAT = 2      # of the folder as a whole; first_start.cpp has the same number, and asks for the disc again when a folder has a lower one
+CHANGED_FORMAT = 3      # of changed files alone: they are only prepared again
 
 
 def mod_files(mods, disc):
@@ -423,14 +424,14 @@ def prepare_mods(mods, disc, out):
     mods, disc, out = map(pathlib.Path, (mods, disc, out))
     found, wrong = mod_files(mods, disc)
     state = out / 'state.json'
-    now = {'format': FORMAT, 'wrong': wrong, 'files': {n: [str(p), p.stat().st_mtime_ns, p.stat().st_size] for n, p in sorted(found.items())}}
+    now = {'format': CHANGED_FORMAT, 'wrong': wrong, 'files': {n: [str(p), p.stat().st_mtime_ns, p.stat().st_size] for n, p in sorted(found.items())}}
     try:
         before = json.loads(state.read_text())
     except (OSError, ValueError):
         before = {}
     if before == now:
         return 0
-    old = before.get('files', {}) if before.get('format') == FORMAT else {}
+    old = before.get('files', {}) if before.get('format') == CHANGED_FORMAT else {}
     out.mkdir(parents=True, exist_ok=True)
     state.unlink(missing_ok=True)       # it is written last: a run that was stopped is done again
     for path in [p for p in out.rglob('*') if p.is_file()]:

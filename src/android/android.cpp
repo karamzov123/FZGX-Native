@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 #include <jni.h>
 #include <cstdio>
+#include <cstdlib>
 #include <fcntl.h>
 #include <string>
 #include <unistd.h>
@@ -24,6 +25,7 @@ std::string resources() { return std::string(SDL_GetAndroidInternalStoragePath()
 static void call(const char* name, const char* signature, const jvalue* values) {
   auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
   auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+  if (!activity) std::_Exit(0);         // the player has closed the app
   const jclass kind = env->GetObjectClass(activity);
   env->CallVoidMethodA(activity, env->GetMethodID(kind, name, signature), values);
   env->DeleteLocalRef(kind);

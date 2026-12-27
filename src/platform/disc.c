@@ -83,12 +83,13 @@ BOOL DVDFastOpen(s32 entry, DVDFileInfo *file) {
     memset(file, 0, sizeof *file);
     file->startAddr = entry;        /* names the file in the functions below */
     file->length = entries[entry].size;
+    if (getenv("FZGX_TRACE_DISC")) printf("disc: %s/%s\n", entries[entries[entry].parent].name, entries[entry].name);
     return TRUE;
 }
 BOOL DVDOpen(const char *path, DVDFileInfo *file) {
     s32 entry = DVDConvertPathToEntrynum(path);
     BOOL found = DVDFastOpen(entry, file);
-    if (getenv("FZGX_TRACE_DISC")) printf("disc: %s%s\n", path, found ? "" : " (not found)");
+    if (!found && getenv("FZGX_TRACE_DISC")) printf("disc: %s (not found)\n", path);
     return found;
 }
 s32 DVDClose(DVDFileInfo *file) { return TRUE; }
