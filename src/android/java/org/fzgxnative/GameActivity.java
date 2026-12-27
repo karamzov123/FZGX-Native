@@ -3,6 +3,7 @@ package org.fzgxnative;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.os.Build;
 import android.os.Bundle;
 import android.system.Os;
 import android.view.InputDevice;
@@ -10,6 +11,8 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.TextView;
 import dev.encounter.aurora.AuroraSurface;
@@ -103,6 +106,26 @@ public class GameActivity extends SDLActivity {
             else getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         });
     }
+
+    // At the start Android can lose SDL's wish to hide the system's bars: the app then takes them for hidden, but they stay over the
+    // picture, and to ask for the same again changes nothing. So this shows them and, in a later frame, hides them.
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
+        final View decor = getWindow().getDecorView();
+        decor.removeCallbacks(showBars);
+        decor.removeCallbacks(hideBars);
+        if (focus) decor.postDelayed(showBars, 300);
+    }
+    private final Runnable hideBars = () -> {
+        final WindowInsetsController bars = getWindow().getInsetsController();
+        bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        bars.hide(WindowInsets.Type.systemBars());
+    };
+    private final Runnable showBars = () -> {
+        getWindow().getInsetsController().show(WindowInsets.Type.systemBars());
+        getWindow().getDecorView().postDelayed(hideBars, 100);         // from here: SDL can hold this thread up, and both would run at once
+    };
 
     private boolean isDebug() { return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0; }
     private static void set(String name, String value) {
