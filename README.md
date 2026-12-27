@@ -56,10 +56,10 @@ This is a prerelease: please [report](https://github.com/karamzov123/FZGX-Native
 
 | | |
 |---|---|
-| Tried and working | Grand Prix (a full cup), all 26 Grand Prix and AX courses, VS Battle with two to four players, Practice, Time Attack, Story chapter 1 with its videos, building a machine in the Garage |
+| Tried and working | Grand Prix (a full cup, with the podium at its end), all 26 Grand Prix and AX courses, VS Battle with two to four players, Practice, Time Attack, Story chapter 1 with its videos, building a machine in the Garage |
 | Run to their endings by a test script, not yet won by a player | Story chapters 2 to 9 |
-| European and Japanese versions, not played to the end | The menus, a whole race, the start of Story chapter 1, a new save, emblems on the card |
-| Windows | Tried under Wine only so far: races, saves, settings, the first start |
+| European and Japanese versions, not played to the end | The menus, a whole race, the end of a Grand Prix, the start of Story chapter 1, a new save, emblems on the card |
+| Windows | Tried under Wine only so far: races, the end of a Grand Prix, saves, settings, the first start |
 | Online play | Whole races between copies on one computer, Linux with Windows (under Wine) too, over simulated slow lines. A race over the internet too: a PC as host behind a home router, and a handheld that came in through a VPN |
 | Not tried yet | Saves and replays from a console |
 
@@ -72,7 +72,7 @@ VS Battle for two to four friends, with or without computer drivers. Open the se
 3. The host starts when everybody is listed. Everyone moves through the menus together; choose VS Battle.
 
 - A controller is enough: letters appear on the screen for the address and the code. The last address is remembered.
-- Everybody needs the same region of the game and the same mods. Versions may differ as long as they race the same; if they do not, the game says so.
+- Everybody needs the same region of the game and the same mods. Versions may differ as long as they race the same; if they do not, the game says so. v0.2.2 needs v0.2.2 on every side.
 - The host's router is asked to open UDP port 7475 (NAT-PMP or UPnP) while the game runs. When it does not, the lobby says so: open the port in the router, or use a network such as Tailscale or ZeroTier. Some providers share one address among homes, and then another player has to be the host. At home, the address in the local network is enough. A firewall on the host's PC has to let that port in: Windows asks for it, and with `ufw` on Linux it is `sudo ufw allow 7475/udp`.
 - Your buttons count a little later than offline: 1 or 2 frames in a home network, about 3 over a line that takes 40 ms each way. The game keeps it as short as the line allows.
 - When a guest leaves, the others race on. When the host leaves, the game ends. Nobody can join a game that has started.
@@ -99,7 +99,8 @@ mods/
 - Changes to the console's program (`.dol`, `.rel`, cheat codes) cannot work here, and the game says so.
 - Is the mod a patch for a disc image? Patch your image, and make another game from it.
 
-This is new: it was tried with the game's own courses in each other's places. If a track does not load, please open an issue.
+[FZGX-Mods](https://github.com/karamzov123/FZGX-Mods) lists mods, custom tracks and texture packs, and says which were tried here. Those that fit the `mods`
+folder as they are all ran in test races, menus or story chapters with v0.2.2. If one does not load, please open an issue.
 
 ## Settings
 
