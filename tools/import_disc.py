@@ -28,7 +28,7 @@ def iter_parts(fd, at, size):
 
 def in_parallel(function, jobs):
     """The results of function(job), in any order. On several processors, for Python runs on one at a time."""
-    count = max(1, min(12, os.cpu_count() - 2))
+    count = max(1, min(12, (os.cpu_count() or 4) - 2))
     if sys.platform != 'android':
         import concurrent.futures as cf
         with cf.ProcessPoolExecutor(count) as pool:
@@ -355,6 +355,8 @@ def one(job):
         other = part_of(image, *other)
     start = time.time()
     try:
+        if len(data) != size:       # music and videos are copied without a look
+            raise ValueError(f'the disc image ends early: {len(data)} of {size} bytes')
         if other and name.endswith('.tbl'):     # the bank says what the waves are
             done = sound_bank(data + other)[:size]
         elif other:

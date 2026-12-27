@@ -133,16 +133,21 @@ void unpack(const std::string& image, const fs::path& to) {
   NodHandle* opened = nullptr;
   if (open_disc(image, &options, &opened) != NOD_RESULT_OK) give_up(image + ": " + nod_error_message());
   const std::unique_ptr<NodHandle, decltype(&nod_free)> disc(opened, nod_free);
-  const std::unique_ptr<FILE, decltype(&std::fclose)> file(std::fopen(to.string().c_str(), "wb"), std::fclose);
+  std::unique_ptr<FILE, decltype(&std::fclose)> file(std::fopen(to.string().c_str(), "wb"), std::fclose);
   if (!file) give_up("Cannot write " + to.string());
+  const auto stop = [&] {
+    std::error_code none;
+    std::fclose(file.release()), fs::remove(to, none);          // it would take 1.4 GB for nothing
+    give_up("Unpacking " + image + " stopped: disk full or damaged image");
+  };
   std::vector<uint8_t> part(1 << 20);
   uint64_t done = 0;
   const uint64_t size = nod_disc_size(disc.get());
   for (int64_t n; (n = nod_read(disc.get(), part.data(), part.size())) != 0; done += uint64_t(n)) {
-    if (n < 0 || std::fwrite(part.data(), 1, size_t(n), file.get()) != size_t(n)) give_up("Unpacking " + image + " stopped: disk full or damaged image");
+    if (n < 0 || std::fwrite(part.data(), 1, size_t(n), file.get()) != size_t(n)) stop();
     if (size) show_progress("Unpacking the disc image", int(done * 100 / size));
   }
-  if (std::fflush(file.get()) || done != size) give_up("Unpacking " + image + " stopped: disk full or damaged image");
+  if (std::fflush(file.get()) || done != size) stop();
 }
 
 // What is wrong with the image, if anything.
@@ -269,11 +274,11 @@ void find_mods() {
   set_variable("FZGX_SAVES", saves.string());
 }
 
-void find_game_files(int argc, char** argv) {
+static void prepare_files(int argc, char** argv) {
   const fs::path home = data_folder();
   s_own_saves = std::getenv("FZGX_SAVES") || std::getenv("FZGX_HEADLESS");
   const char* named = std::getenv("FZGX_DISC");
-  const fs::path folder = named ? fs::path(named) : fs::is_directory(region().folder) ? fs::path(region().folder) : home / region().folder;
+  const fs::path folder = named ? fs::path(named) : is_game(region().folder) ? fs::path(region().folder) : home / region().folder;
   std::string image = argc > 1 && argv[1][0] != '-' ? argv[1] : "";
   if (image.empty() && !is_current(folder)) image = ask(is_game(folder));
 #ifdef __ANDROID__
@@ -283,7 +288,10 @@ void find_game_files(int argc, char** argv) {
 #endif
   if (image.empty() && !is_current(folder))
     std::fprintf(stderr, "%s was prepared by an older version, and some sounds in it are wrong. Start with your disc image to prepare it again.\n", folder.string().c_str());
+  if (!image.empty() && is_current(folder)) std::printf("The game's files are in %s already: the disc image is not read. Another FZGX_DISC folder takes another image.\n", folder.string().c_str());
   if (!image.empty() && !is_current(folder)) {
+    if (std::error_code none; fs::exists(folder, none) && !is_game(folder) && !fs::is_empty(folder, none))
+      give_up(folder.string() + " is a folder with other files. Name another place for the game's files with FZGX_DISC.");
     std::string plain = image;
     const fs::path unpacked = folder.string() + ".unpacked.iso", fresh = folder.string() + ".new";
 #ifdef __ANDROID__      // the name says nothing there
@@ -308,9 +316,14 @@ void find_game_files(int argc, char** argv) {
     const std::string program = python(), script = tool().string(), from = plain, to = fresh.string();
     const int result = run({program.c_str(), script.c_str(), from.c_str(), to.c_str(), nullptr});
     if (packed) fs::remove(unpacked);
-    if (result != 0) give_up(std::string("The game's files could not be prepared. It takes 2 GB of space. ") + kMore);
+    if (result != 0) {
+      std::error_code none;
+      fs::remove_all(fresh, none);
+      give_up(std::string("The game's files could not be prepared. It takes 2 GB of space, and the disc image has to be whole. ") + kMore);
+    }
     const fs::path old = folder.string() + ".old";
     const bool again = is_game(folder);
+    if (is_game(old)) fs::remove_all(old);      // the program was stopped below, the last time
     if (again) fs::rename(folder, old);
     fs::rename(fresh, folder);
     if (again) fs::remove_all(old);
@@ -319,4 +332,12 @@ void find_game_files(int argc, char** argv) {
 #if defined(_WIN32) || defined(__ANDROID__)
   if (!std::getenv("FZGX_SAVES")) set_variable("FZGX_SAVES", home.string());
 #endif
+}
+
+void find_game_files(int argc, char** argv) {
+  try {
+    prepare_files(argc, argv);
+  } catch (const fs::filesystem_error& e) {     // no permission, disk full, a folder in use
+    give_up(std::string("The game's files could not be prepared: ") + e.what());
+  }
 }
