@@ -95,6 +95,7 @@ int s_family;
 Peer s_peers[kPlayers];         // the host: [1] to [3] are guests. A guest: [0] is the host
 int s_me, s_count = 1, s_delay = 3;
 constexpr uint32_t kMostKept = 600;     // readings of one player
+constexpr uint32_t kMostAhead = 120;    // of the game here; the longest delays of two players together are 70
 uint32_t s_token;
 uint64_t s_files;               // what the game's files are, mods included
 uint32_t s_seed;
@@ -325,7 +326,7 @@ void receive_input(Reader& r, Peer& p, int index) {
     for (uint32_t k = 0; k < n; ++k) {
       Pad pad;
       r.bytes(&pad, sizeof pad);
-      if (r.good && from + k == s_players[j].end() && s_players[j].pads.size() < kMostKept) s_players[j].pads.push_back(pad), s_news = true;
+      if (r.good && from + k == s_players[j].end() && s_players[j].pads.size() < kMostKept && from + k < s_read + kMostAhead) s_players[j].pads.push_back(pad), s_news = true;
     }
   }
   const uint32_t number = uint32_t(r.number(4)), sum = uint32_t(r.number(4));
