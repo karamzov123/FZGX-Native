@@ -19,12 +19,17 @@
 This is the real game, compiled for your PC from its [complete decompilation](https://github.com/karamzov123/fzero-gx-decomp), with
 [Aurora](https://github.com/encounter/aurora) for graphics, windows and controllers.
 
-- **Smooth**: up to 240 pictures a second, while the game keeps its own 60 steps
-- **Sharp**: any window shape up to ultrawide, up to 6 times the console's resolution, texture packs, CRT and scanline filters
-- **Quick**: the menus and races that took the disc seconds to load open at once
-- **Yours**: custom tracks and machines from a folder, new buttons for every player, "Unlock all" without touching your save
-- **All there**: sound, videos, rumble, the Garage, split screen for four, and saves in the console's own format
-- **Every version**: USA, Europe and Japan
+- Up to 240 fps
+- Any window shape, including ultrawide
+- Up to 6x the console's resolution
+- Texture packs, antialiasing, and CRT and scanline filters
+- Custom tracks and machine mods
+- Near-instant loading
+- Split screen for up to four players
+- Rebindable controls for each player, with rumble
+- Optional unlock of all content, without changing your save
+- Saves in the console's own format
+- USA, European and Japanese versions
 
 > [!IMPORTANT]
 > No game data is in this repository or its downloads. You need your own copy of the disc: USA (`GFZE01`), Europe (`GFZP01`) or Japan (`GFZJ01`).
@@ -77,7 +82,7 @@ This is new: it was tried with the game's own courses in each other's places. If
 |---|---|
 | Picture shape | Fills the window by default, also on very wide screens. 16:9 is the game's own wide mode; other wide shapes show more or less at the sides |
 | Resolution | The window's, or 1 to 6 times the console's |
-| Frame rate | 30 to 240, or the display's. The game itself always runs at 60 steps a second; above that, pictures in between are drawn. Those come up to 1/60 second later. With vertical sync on, the display's rate is the limit. When the graphics card cannot keep up, they are left out so that the game does not slow down |
+| Frame rate | 30 to 240 fps, or the display's. The game always runs at 60 steps a second; above 60 fps, frames in between are drawn, which adds up to 1/60 second of delay. With vertical sync on, the display's rate is the limit. When the graphics card cannot keep up, the added frames are left out so that the game does not slow down |
 | Antialiasing | Draws at least four times the window's pixels |
 | Screen filter | Area scaling, scanlines, CRT |
 | Volume | |
