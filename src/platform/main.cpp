@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+extern "C" void port_prepare_shaders();
 extern "C" void port_start_frames();
 extern "C" void port_run_game();
 extern "C" void port_quit();
@@ -87,6 +88,7 @@ int main(int argc, char** argv) {
   std::atexit([] { std::_Exit(1); });
   if (!std::getenv("FZGX_HEADLESS")) bind_keyboard();
   settings::apply();
+  port_prepare_shaders();
   if (together) {
     if (!online::lobby()) online::restart(false);
     settings::apply();

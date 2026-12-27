@@ -75,8 +75,8 @@ disc. While it shows nothing new and only loads, the next retrace now comes at o
 
 **Shaders.** Draws wait for their shader. Aurora leaves them out otherwise, and what the game draws only once stayed away: at the first start
 cars had no shadows. So that nothing waits long, `data/initial_pipeline_cache.db` lists the 2259 shaders that all courses, cars, chapters and menus
-were seen to need; the first start compiles them in about 6 s behind the opening logos (22 threads; the title may pause for a second or so on slow
-computers, once). It holds settings of the graphics chip, nothing from the disc. A shader that is not in it costs one short pause.
+were seen to need. The first start compiles them: in 3.5 s on a computer with 22 threads, behind the opening logos, and in a minute on a Retroid Pocket Duo
+Lite Plus, behind a progress bar (`port_prepare_shaders`). Without it the first race there stopped for up to ten seconds. It holds settings of the graphics chip, nothing from the disc. A shader that is not in it costs one short pause.
 When the layout of Aurora's `PipelineConfig` changes, the list has to be made again: play with an empty folder and merge the `pipeline_cache.db` files.
 
 Pictures and sound are the same as before. Other ports do likewise: Dusklight (Twilight Princess, also on Aurora) keeps the game's logic and changes how

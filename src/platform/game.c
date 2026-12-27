@@ -198,7 +198,7 @@ static void trace_state(const CarBody *cars) {
 }
 
 /* FZGX_TRACE_FACES=N: every N frames, and while they differ for more than a second, the first six cars of the race and the six
- * portraits on the left. */
+ * portraits on the left; also cars whose place does not fit the distance they have raced. */
 #include "rel/main_rel/face.h"
 #include "rel/main_rel/sel_static_api.h"
 #include "game/name_tables.h"
@@ -218,7 +218,14 @@ static void trace_faces(void) {
         for (int i = 0; i < car_get_count(); ++i) if (car_get_rank(i) == r) car = i;
         n += sprintf(line + n, " %d/%d", car, f ? (int)f->car_index : -1);
         if (car >= 0) n += sprintf(line + n, " %s", rob_chara_file_names[sels_get_car_chara_id(sels_get_stock_car(car_get_kind(car)))]);
+        if (f) n += sprintf(line + n, " (%d)", (int)f->change_delay);
         same &= f && car == (int)f->car_index;
+    }
+    for (int i = 0; i < car_get_count(); ++i) for (int j = 0; j < car_get_count(); ++j) {
+        const CarBody *a = car_get_body(i), *b = car_get_body(j);
+        const f32 x = a->progress->race_distance, y = b->progress->race_distance;
+        if ((a->flags | b->flags) & (BODY_NOT_RANKED | BODY_FINISHED | BODY_RETIRED)) continue;
+        if (x != x || (x > y && car_get_rank(i) > car_get_rank(j))) same = 0, OSReport("faces %d: place %d of car %d (%f) against place %d of car %d (%f)\n", frame, car_get_rank(i), i, x, car_get_rank(j), j, y);
     }
     wrong = same ? 0 : wrong + 1;
     if (frame % every == 0 || wrong % 60 == 59) OSReport("faces %d submode %d wrong %d me %d:%s\n", frame, game_submode, wrong, car_get_rank(0), line);

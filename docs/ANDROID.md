@@ -38,7 +38,7 @@ It needs Android 10, a 64-bit ARM processor, Vulkan 1.1 and 1.6 GB of space.
 
 1. Download `fzgx-native-android.apk` from [Releases](https://github.com/karamzov123/fzgx-native/releases) on the device and open it. Android asks once whether your browser may install apps.
 2. Copy your disc image (`.iso`, `.gcm` or `.rvz`) to the device.
-3. Start the app and choose the image. Its files are prepared once, which takes about a minute. The image is not needed after that.
+3. Start the app and choose the image. Its files are prepared once, and then the graphics; each takes about a minute. The image is not needed after that.
 4. Play. Z and Start together open the settings, or touch the screen and then the button with three lines.
 
 ## How far it is

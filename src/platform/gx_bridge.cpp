@@ -136,6 +136,7 @@ void av_disp_set_hw_cull_mode(s32 mode) {
 #include <aurora/aurora.h>
 #include <aurora/event.h>
 #include <aurora/gfx.h>
+#include <imgui.h>
 #include <dolphin/gx/GXAurora.h>
 #include <dolphin/pad.h>
 #include <cstdio>
@@ -183,6 +184,39 @@ void save_pictures() {
 
 extern "C" {
 static void capture_peeks();
+// Before the game: compiles the shaders that the game is known to need. On a handheld this takes a minute at the first start, and
+// without it the first races stop for up to ten seconds. The driver's cache has them afterwards. Where the work is done within a few
+// seconds, which half a second shows, it goes on behind the logos.
+void port_prepare_shaders() {
+  constexpr unsigned long long kLook = 500000000;
+  const unsigned long long start = host_ns();
+  unsigned most = 0;
+  bool wait = false;
+  for (;;) {
+    begin_frame();
+    const unsigned left = aurora_get_stats()->queuedPipelines;
+    most = std::max(most, left);
+    if (wait && ImGui::GetCurrentContext()) {          // tests without a window have none
+      const ImVec2 all = ImGui::GetIO().DisplaySize;
+      menu::text_size(std::max(18.f, all.y / 24));
+      ImGui::SetNextWindowPos({all.x / 2, all.y / 2}, 0, {0.5f, 0.5f});
+      ImGui::Begin("shaders", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
+      ImGui::TextUnformatted("Preparing the graphics, only this once");
+      ImGui::ProgressBar(float(most - left) / float(most), {all.x * 0.5f, 0});
+      ImGui::End();
+    }
+    aurora_end_frame();
+    handle_events();
+    if (!left) break;
+    if (!wait && host_ns() - start > kLook) {
+      if ((most - left) * 10 > most) break;            // over within five seconds
+      wait = true;
+    }
+    host_sleep(8000000);
+  }
+  if (std::getenv("FZGX_TRACE_TIME")) std::printf("%u shaders, waited %.1f s\n", most, (host_ns() - start) / 1e9);
+}
+
 void port_start_frames() {
   if (const char* n = std::getenv("FZGX_PICTURES")) s_picture_every = std::atoi(n), s_stream = AuroraReadbackCreateStream();
   if (const char* n = std::getenv("FZGX_FRAMES")) s_last_frame = std::atoi(n);
