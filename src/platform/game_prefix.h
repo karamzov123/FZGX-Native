@@ -26,6 +26,7 @@
 /* 12-byte controller states */
 #define PADRead port_PADRead
 #define PADClamp port_PADClamp
+#define PADControlMotor port_PADControlMotor
 /* the console's generator: races depend on its sequence */
 #define rand game_rand
 #define srand game_srand

@@ -8,6 +8,7 @@
 
 #include "dolphin/gx/__gx.h"
 #include "host.h"
+#include "online.hpp"
 #include "settings.hpp"
 #include "smooth.hpp"
 #include "gfx/texture.hpp"
@@ -190,6 +191,7 @@ u32 VIGetDTVStatus() { return 0; }
 // Ends the program at once: exit() would take things down under the threads that still use them, and never return.
 // The controllers are given back first, with their motors off, for an adapter keeps a motor on by itself.
 void port_quit() {
+  online::quit();
   for (u32 i = 0; i < 4; ++i) PADControlMotor(i, PAD_MOTOR_STOP_HARD);
   SDL_QuitSubSystem(SDL_INIT_GAMEPAD | SDL_INIT_JOYSTICK | SDL_INIT_HAPTIC | SDL_INIT_SENSOR);
   std::fflush(nullptr);
@@ -262,6 +264,7 @@ int port_show_frame() {
     std::printf("%u frames\n", s_frames);
     port_quit();
   }
+  online::ready_for_frame();
   begin_frame();
   smooth::begin_frame();
   return 1;
@@ -361,6 +364,9 @@ static bool scripted(PADStatus& s, int port) {      // FZGX_INPUT2 to 4: the sam
   if (s.button & 0x20) s.triggerRight = 200;
   return true;
 }
+void port_PADControlMotor(s32 port, u32 command) {
+  if (const int here = online::motor(port); here >= 0) PADControlMotor(here, command);
+}
 static bool s_connected[4];
 // The kind of device in a port: a standard controller, or no answer. A car takes no input from a port of an unknown kind.
 u32 SIProbe(s32 port) { return s_connected[port & 3] ? 0x09000000 : 8; }
@@ -401,6 +407,7 @@ u32 port_PADRead(u8* out) {
   }
   if (scripted(status[0], 0)) for (int i = 1; i < 4; ++i) if (!scripted(status[i], i)) status[i].err = -1;
   settings::pads(status);
+  online::pads(status);
   for (int i = 0; i < 4; ++i) {
     std::memcpy(out + i * kPadSize, &status[i], kPadSize);
     s_connected[i] = status[i].err != PAD_ERR_NO_CONTROLLER;

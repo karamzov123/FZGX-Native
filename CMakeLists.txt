@@ -93,7 +93,7 @@ file(CONFIGURE OUTPUT ${FZGX_GENERATED}/assets/boot_picture_image.inc CONTENT "0
 add_library(game_core OBJECT ${GAME_DOL} src/platform/music.c)
 add_library(game_main OBJECT ${GAME_MAIN})
 target_compile_definitions(game_main PRIVATE _prolog=main_rel_prolog _epilog=main_rel_epilog)
-add_library(platform_game OBJECT src/platform/os.c src/platform/disc.c src/platform/modules.c src/platform/game.c src/platform/stubs.c src/platform/sound.c src/platform/card.c src/platform/gx_game.c src/platform/hud.c)
+add_library(platform_game OBJECT src/platform/os.c src/platform/disc.c src/platform/modules.c src/platform/game.c src/platform/stubs.c src/platform/sound.c src/platform/card.c src/platform/gx_game.c src/platform/hud.c src/platform/views.c)
 add_library(host OBJECT $<IF:$<BOOL:${WIN32}>,src/platform/host_windows.c,src/platform/host_linux.c>)
 foreach(_lib game_core game_main platform_game)
   target_link_libraries(${_lib} PRIVATE game_flags)
@@ -108,12 +108,14 @@ set_source_files_properties(${FZGX}/src/rel/main_rel/_prolog.c PROPERTIES COMPIL
 set_source_files_properties(${FZGX}/src/rel/main_rel/load.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/load_prefix.h")
 set_source_files_properties(${FZGX}/src/rel/main_rel/game.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/room_prefix.h")
 
+set_source_files_properties(${FZGX}/src/rel/main_rel/camera.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/camera_prefix.h")
+
 # the shape of the picture (settings.cpp)
 set(SCREEN_PREFIX "-include;${CMAKE_SOURCE_DIR}/src/platform/screen_prefix.h")
 set_source_files_properties(${FZGX}/src/rel/main_rel/prog.c ${FZGX}/src/rel/main_rel/prog_b.c PROPERTIES COMPILE_OPTIONS "-DSCREEN_OWN_VERSIONS;${SCREEN_PREFIX}")
 # vertices that the game computes itself (smooth.cpp)
 set(SMOOTH_PREFIX "-include;${CMAKE_SOURCE_DIR}/src/platform/smooth_prefix.h")
-set_source_files_properties(${FZGX}/src/rel/main_rel/sprite.c PROPERTIES COMPILE_OPTIONS "${SCREEN_PREFIX};-DSMOOTH_SCREEN=sprite_packet;${SMOOTH_PREFIX}")
+set_source_files_properties(${FZGX}/src/rel/main_rel/sprite.c PROPERTIES COMPILE_OPTIONS "${SCREEN_PREFIX};-DGXGetViewportv=port_get_viewport;-DSMOOTH_SCREEN=sprite_packet;${SMOOTH_PREFIX}")
 set_source_files_properties(${FZGX}/src/rel/main_rel/font.c PROPERTIES COMPILE_OPTIONS "${SCREEN_PREFIX};-DSMOOTH_SCREEN=sprite;${SMOOTH_PREFIX}")
 foreach(_f avline background_d bg_aur bg_cas_d spline_b)
   set_source_files_properties(${FZGX}/src/rel/main_rel/${_f}.c PROPERTIES COMPILE_OPTIONS "-DSMOOTH_WORLD;${SMOOTH_PREFIX}")
@@ -176,8 +178,19 @@ foreach(_m car_colchg customize interview movie movie_module option pilotpoint p
 endforeach()
 
 set_source_files_properties(src/platform/smooth.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/extern/aurora/lib)
-add_executable(fzgx src/platform/main.cpp src/platform/first_start.cpp src/platform/settings.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> $<TARGET_OBJECTS:host> ${MODULE_OBJECTS})
+add_executable(fzgx src/platform/main.cpp src/platform/online.cpp src/platform/first_start.cpp src/platform/settings.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> $<TARGET_OBJECTS:host> ${MODULE_OBJECTS})
 target_compile_definitions(fzgx PRIVATE FZGX_SOURCE_DIR="${CMAKE_SOURCE_DIR}" FZGX_REGION="${FZGX_REGION}")
+# Players online need the same version.
+find_package(Git QUIET)
+set(_revision unknown)
+if(GIT_FOUND)
+  execute_process(COMMAND ${GIT_EXECUTABLE} rev-parse --short=12 HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    OUTPUT_VARIABLE _revision OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+endif()
+set_source_files_properties(src/platform/online.cpp PROPERTIES COMPILE_DEFINITIONS FZGX_REVISION="${_revision}")
+if(WIN32)
+  target_link_libraries(fzgx PRIVATE ws2_32)
+endif()
 list(GET _programs ${FZGX_VERSION} _program)
 set_target_properties(fzgx PROPERTIES OUTPUT_NAME ${_program})
 # Every shader the game was seen to need. They are compiled at the first start, so that no picture waits for one later.

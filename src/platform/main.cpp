@@ -1,4 +1,5 @@
 // fzgx [DISC IMAGE]: opens the window and runs the game.
+// fzgx --online, fzgx --host, fzgx --join ADDRESS: online play (online.cpp)
 //   FZGX_DISC=folder       the prepared files (default: ./disc, then ~/.local/share/fzgx/disc)
 //   FZGX_SAVES=folder      memory cards, card_a and card_b in it (default: ~/.local/share/fzgx)
 //   FZGX_MODS=folder       the mods (default: ~/.local/share/fzgx/mods)
@@ -12,12 +13,14 @@
 #include <aurora/aurora.h>
 #include <aurora/pad.hpp>
 #include "first_start.hpp"
+#include "online.hpp"
 #include "settings.hpp"
 #include <cstdio>
 #include <cstdlib>
 
 extern "C" void port_start_frames();
 extern "C" void port_run_game();
+extern "C" void port_quit();
 
 static void log_line(AuroraLogLevel level, const char* module, const char* text, unsigned) {
   if (level >= LOG_WARNING) std::fprintf(stderr, "%s: %s\n", module, text);
@@ -48,6 +51,7 @@ int main(int argc, char** argv) {
 #else
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
 #endif
+  const bool together = online::wanted(argc, argv);
   find_game_files(argc, argv);
   AuroraConfig config{};
   config.appName = "fzgx";
@@ -70,6 +74,10 @@ int main(int argc, char** argv) {
   aurora_initialize(argc, argv, &config);
   if (!std::getenv("FZGX_HEADLESS")) bind_keyboard();
   settings::apply();
+  if (together) {
+    if (!online::lobby()) online::restart(false);
+    settings::apply();
+  }
   port_start_frames();
   port_run_game();
   aurora_shutdown();

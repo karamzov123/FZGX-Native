@@ -363,7 +363,8 @@ static void make_folders(char *path) {
 static BOOL inserted(s32 chan) {
     struct Card *card;
     struct stat info;
-    if (chan < 0 || chan > 1) return FALSE;
+    /* Online there are none: saves differ from PC to PC, and nobody's own is touched. */
+    if (chan < 0 || chan > 1 || port_online()) return FALSE;
     card = &cards[chan];
     if (!card->folder[0]) {
         const char *place = getenv("FZGX_SAVES"), *home = getenv("XDG_DATA_HOME");

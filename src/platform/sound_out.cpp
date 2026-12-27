@@ -35,6 +35,7 @@ static void open_sound() {
   } else std::fprintf(stderr, "no sound: %s\n", SDL_GetError());
 }
 extern "C" {
+int port_online();
 // How many milliseconds of sound to make now, or -1 without a device. When it ran out, more is kept ready from then on.
 int port_sound_missing() {
   open_sound();
@@ -51,14 +52,16 @@ int port_sound_missing() {
     SDL_PutAudioStreamData(s_sound, silence, s_wanted * 32 * 4);
     queued = s_wanted;
   }
-  return std::max(s_wanted - queued, 0);
+  // Online, sound follows the frames like everything else, and only gaps are filled here.
+  return port_online() ? -1 : std::max(s_wanted - queued, 0);
 }
 void port_sound_volume(float volume) {
   s_volume = volume;
   if (s_sound) SDL_SetAudioStreamGain(s_sound, volume);
 }
 void port_sound_out(const int16_t* samples, int count) {
-  if (s_sound) SDL_PutAudioStreamData(s_sound, samples, count * 4), s_playing = true;
+  const bool full = port_online() && s_sound && SDL_GetAudioStreamQueued(s_sound) > (s_wanted + 80) * 32 * 4;     // while files load
+  if (s_sound && !full) SDL_PutAudioStreamData(s_sound, samples, count * 4), s_playing = true;
   if (s_sound_file) std::fwrite(samples, 4, count, s_sound_file);
 }
 }

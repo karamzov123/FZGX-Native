@@ -214,6 +214,8 @@ void port_poll(void) {
 
 /* ---- time ---- */
 static int fixed_clock;
+static int paced;              /* frames come 60 times a second; otherwise as fast as they can */
+u32 port_online_seed;          /* online.cpp */
 static u32 retraces;
 static u64 extra;       /* fixed clock: a little time per question, so that loops that wait for it end */
 static VIRetraceCallback before_retrace, after_retrace;
@@ -273,19 +275,23 @@ OSTick OSGetTick(void) {
     return tick;
 }
 
+/* Online, whoever is ahead waits for the others, and from then on is no longer ahead. */
+void port_waited(u64 ns) { start_ticks += ns * (TICKS_PER_SECOND / 1000) / 1000000; }
+
 static int only_loading;        /* the game shows nothing new and waits until files are read */
 void port_next_retrace(void) {
     int i, nested = in_callback;
-    if (!fixed_clock) {
+    if (paced) {
         s64 left = start_ticks + (retraces + 1) * TICKS_PER_RETRACE - host_ticks();
         if (left > 0 && only_loading) {
             start_ticks -= left;            /* the next retrace is now; the time of day stays */
-            start_time -= left;
+            if (!fixed_clock) start_time -= left;
         } else if (left > 0) {
-            host_sleep(left * 1000000000ll / TICKS_PER_SECOND);
+            if (port_online()) port_online_sleep(left * 1000000000ll / TICKS_PER_SECOND);
+            else host_sleep(left * 1000000000ll / TICKS_PER_SECOND);
         } else if (left < -10 * TICKS_PER_RETRACE) {
             start_ticks -= left;            /* far behind: do not hurry to catch up */
-            start_time -= left;
+            if (!fixed_clock) start_time -= left;
         }
     }
     retraces++;
@@ -362,11 +368,12 @@ void *port_map(uintptr_t address, size_t size) {
 
 void OSInit(void) {
     if (arena) return;
-    fixed_clock = getenv("FZGX_FIXED_CLOCK") != NULL;
+    paced = getenv("FZGX_FIXED_CLOCK") == NULL;
+    fixed_clock = !paced || port_online();      /* time that follows the frames is the same on every PC */
     arena = arena_lo = port_map(0, ARENA_SIZE);
     arena_hi = arena + ARENA_SIZE;
     start_ticks = host_ticks();
-    start_time = fixed_clock ? 0x100000000ll : (time(NULL) - 946684800ll) * TICKS_PER_SECOND;
+    start_time = fixed_clock ? 0x100000000ll + port_online_seed % 0x1000000 * 1000ll : (time(NULL) - 946684800ll) * TICKS_PER_SECOND;
 }
 
 /* mmu.c is left out: page tables. Only the car table was mapped with it (game.c). */

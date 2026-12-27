@@ -6,9 +6,10 @@
 #include "game/sprite_flags.h"
 #include "rel/main_rel/camera_view.h"
 
+int port_view_is_enlarged(void);        /* views.c */
 void port_place_sprite(FontDrawPacket *packet, f32 width) {
     const u32 image = packet->flags & SPRITE_FONT_GLYPH ? 0 : packet->image;
-    const u32 views = camera_get_view_count();
+    const u32 views = port_view_is_enlarged() ? 1 : camera_get_view_count();
     if (packet->flags & (SPRITE_WIDE_ANCHOR | SPRITE_PERSPECTIVE)) return;
     /* what covers the screen, and the small images that are blown up to do so */
     if (width >= 600.0f || (width < 64.0f && width * packet->scale_x >= 600.0f)) return;

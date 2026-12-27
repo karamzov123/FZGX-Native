@@ -8,7 +8,7 @@
 [![Release](https://img.shields.io/github/v/release/karamzov123/fzero-gx-pc?include_prereleases&label=download&color=e60033)](https://github.com/karamzov123/fzero-gx-pc/releases)
 ![Windows and Linux](https://img.shields.io/badge/runs%20on-Windows%20%7C%20Linux-2b6cb0)
 
-[Download](https://github.com/karamzov123/fzero-gx-pc/releases) · [Quick start](#quick-start) · [Mods](#mods-and-custom-tracks) · [Controls](#controls) · [Build it](#build-it-yourself)
+[Download](https://github.com/karamzov123/fzero-gx-pc/releases) · [Quick start](#quick-start) · [Online play](#online-play) · [Mods](#mods-and-custom-tracks) · [Controls](#controls) · [Build it](#build-it-yourself)
 
 <img src="docs/pictures/aeropolis.jpg" width="100%" alt="The Red Gazelle leans into a bend in Aeropolis at 1070 km/h">
 
@@ -26,6 +26,7 @@ This is the real game, compiled for your PC from its [complete decompilation](ht
 - Custom tracks and machine mods
 - Near-instant loading
 - Split screen for up to four players
+- Online VS Battle with friends, two to four players, each with a full screen
 - Rebindable controls for each player, with rumble
 - Optional unlock of all content, without changing your save
 - Saves in the console's own format
@@ -52,7 +53,23 @@ This is a prerelease: please [report](https://github.com/karamzov123/fzero-gx-pc
 | Started and raced, not played to the end | Story chapters 2 to 9 |
 | European and Japanese versions, not played to the end | The menus, a whole race, the start of Story chapter 1, a new save |
 | Windows | Tried under Wine only so far: races, saves, the first start |
+| Online play | Whole races between copies on one computer, Linux with Windows (under Wine) too, over simulated slow lines. Not yet between two homes |
 | Not tried yet | Saves and replays from a console |
+
+## Online play
+
+VS Battle for two to four friends, with or without computer drivers. Open the settings (**F1**) and choose "Play online".
+
+1. One player chooses "Host a game" and gives the others their address.
+2. The others type the address and choose "Join".
+3. The host starts when everybody is listed. Everyone moves through the menus together; choose VS Battle.
+
+- Everybody needs the same version of this program, the same region of the game and the same mods.
+- The host's UDP port 7475 has to be reachable: forward it in the router, or use a network such as Tailscale or ZeroTier. At home, the address in the local network is enough.
+- Your buttons count a few frames later than offline, 2 or more depending on the line. The lobby shows how many.
+- When a guest leaves, the others race on. When the host leaves, the game ends. Nobody can join a game that has started.
+- Everything is unlocked, and nothing is saved: your own save is not used.
+- From a terminal: `fzgx --host`, `fzgx --join ADDRESS`, or `ADDRESS:PORT`. `FZGX_PORT` changes the port.
 
 ## Mods and custom tracks
 

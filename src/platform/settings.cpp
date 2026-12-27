@@ -1,6 +1,7 @@
 // The settings: a text file of name=value lines in the folder of the saves, and a menu over the game.
 #include "settings.hpp"
 #include "controls.hpp"
+#include "online.hpp"
 
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -53,11 +54,16 @@ std::string s_pack;             // the folder of the texture pack
 bool s_open, s_wait_release, s_started;
 int s_row;                      // the chosen one
 bool s_controls;                // the page of the buttons; its last row leads back
-int rows() { return s_controls ? controls::count() + 1 : COUNT + 1; }
+int rows() { return s_controls ? controls::count() + 1 : COUNT + 2; }
 u16 s_held;
 Uint64 s_hint_until;
 
-int value(int which) { return s_all[which].choices[s_all[which].value].value; }
+// Online, what the game itself notices is the same for everybody.
+int value(int which) {
+  if (online::on() && which == SHAPE) return SHAPE_16_9;
+  if (online::on() && which == UNLOCK) return 1;
+  return s_all[which].choices[s_all[which].value].value;
+}
 
 void set(const std::string& name, int wanted) {
   for (Setting& s : s_all)
@@ -139,6 +145,7 @@ void change(int i, int by) {
 }
 void press(int i) {
   if (s_controls) i < controls::count() ? controls::press(i) : turn_page(false);
+  else if (i == COUNT + 1) online::restart(!online::on());
   else i < COUNT ? step(i, 1) : turn_page(true);
 }
 } // namespace
@@ -149,6 +156,7 @@ extern "C" int port_everything_open() { return value(UNLOCK); }
 extern "C" int port_language() {
   static const char* const names[] = {"en", "de", "fr", "es", "it"};
   int count = 0, found = 0;
+  if (online::on()) return 0;
   if (SDL_Locale** wanted = SDL_GetPreferredLocales(&count)) {
     for (int i = count; i-- > 0;)       // the first one known counts
       for (int k = 0; k < 5; ++k)
@@ -309,6 +317,7 @@ void draw() {
     ImGui::End();
   }
   controls::update();
+  online::draw();
   if (!s_open) return;
 
   ImGui::SetNextWindowPos({size.x / 2, size.y / 2}, 0, {0.5f, 0.5f});
@@ -320,6 +329,7 @@ void draw() {
   for (int i = 0; i < rows(); ++i) {
     controls::Row row{"Buttons and sticks", ">"};
     if (s_controls) row = i < controls::count() ? controls::row(i) : controls::Row{"Back", ""};
+    else if (i == COUNT + 1) row = {online::on() ? "Leave the online game" : "Play online", ">"};
     else if (i < COUNT) row = {s_all[i].title, std::string("< ") + s_all[i].choices[s_all[i].value].text + " >" + (i == RATE && too_many() ? " *" : "")};
     const bool clicked = ImGui::Selectable(("##" + std::to_string(i)).c_str(), i == s_row, ImGuiSelectableFlags_AllowOverlap);
     ImGui::SameLine(8 * unit);

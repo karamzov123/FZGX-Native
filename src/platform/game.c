@@ -106,6 +106,12 @@ static void port_direct_start_frame(void) {
     static int state = -3;
     static int stage, mode, racers, machine;
     if (state == -1) return;
+    if (port_online()) {        /* everybody is here: on to the menu */
+        if (mode_current != MD_TITLE || mode_next != -1 || mode_next_submode != -1) return;
+        mode_next = MD_SEL;
+        state = -1;
+        return;
+    }
     if (state == -3) {
         const char *spec = getenv("FZGX_START");
         if (!spec || !parse_u32(&spec, &stage) || *spec++ != ':'
@@ -177,27 +183,35 @@ static void follow_aspect(void) {
 
 /* FZGX_TRACE_STATE=1: once a second, a checksum of every car's motion. With FZGX_FIXED_CLOCK=1 it is the same in each run and on each
  * system; online play will need that. */
+#include "rel/main_rel/car_api.h"
+static u32 last_sum, sum_number;
+u32 port_state_sum(u32 *number) { *number = sum_number; return last_sum; }
 static void trace_state(const CarBody *cars) {
     static int on = -1, frame;
     u32 sum = 2166136261u;
     if (on < 0) on = getenv("FZGX_TRACE_STATE") != 0;
-    if (!on || !cars || ++frame % 60 != 0) return;
-    for (int i = 0; i < 30; ++i)
+    if (++frame % 60 != 0 || (!on && !port_online())) return;
+    if (cars) for (int i = 0; i < car_get_count(); ++i)
         for (const u8 *b = (const u8 *)&cars[i].pos; b < (const u8 *)&cars[i].accel_power; ++b) sum = (sum ^ *b) * 16777619u;
-    OSReport("state %d cars %08x seed %08x\n", frame, sum, game_rand_seed);
+    if (on) OSReport("state %d cars %08x seed %08x\n", frame, sum, game_rand_seed);
+    last_sum = sum ^ game_rand_seed * 31, sum_number = frame / 60;
 }
 
+void port_view_layout(void);    /* views.c */
 void port_test_frame(void) {
     static int on = -1;
     CarBody *car;
     follow_aspect();
+    port_view_layout();
     port_direct_start_frame();
     car = car_get_first_body();
     trace_state(car);
     if (on < 0) on = getenv("FZGX_AUTODRIVE") != 0;
-    if (on && car && (car->flags & (BODY_RUNNING | BODY_CPU | BODY_CPU_CONTROL | BODY_FINISHED | BODY_ENERGY_OUT)) == BODY_RUNNING && car->port == 0) {
+    if (on && car) for (int i = 0; i < car_get_count(); ++i, ++car) {
+        const s8 port = car->port;
+        if ((car->flags & (BODY_RUNNING | BODY_CPU | BODY_CPU_CONTROL | BODY_FINISHED | BODY_ENERGY_OUT)) != BODY_RUNNING || port < 0 || port > 3) continue;
         car_set_cpu_control(car);
-        car->port = 0;      /* still the player's: the race ends when this port's car has finished */
+        car->port = port;       /* still the player's: the race ends when this port's car has finished */
     }
 }
 
