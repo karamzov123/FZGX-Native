@@ -2,6 +2,8 @@
 // each reading of them has a number, and what a player presses at reading n counts at reading n + delay on every PC. The guests send
 // theirs to the host, which passes everybody's on; a PC that lacks somebody's next reading waits. Packets are UDP and may get lost: each
 // one repeats everything that the other side has not confirmed yet.
+// The delay is as short as the line allows, all the time: everybody measures how early the others' readings come (spare time), and each
+// player shortens or lengthens their own delay by that. PCs that run ahead slow down a little, so that nobody needs more delay than others.
 #include "online.hpp"
 #ifdef __ANDROID__
 #include "../android/android.hpp"
@@ -49,6 +51,7 @@ void port_quit();
 void port_let_go();                      // what port_quit does before it ends the program
 extern unsigned port_online_seed;       // os.c: the time at which the game starts
 void port_waited(uint64_t ns);           // os.c: this PC was ahead of the others by so much
+void port_show_only(void (*draw)());             // gx_bridge.cpp: a picture with nothing but this
 void port_lobby_pads(PADStatus* four);           // gx_bridge.cpp: the controllers, before the game reads them
 unsigned port_state_sum(unsigned* number);      // game.c: a checksum of the race, and how many there were
 }
@@ -56,7 +59,7 @@ unsigned port_state_sum(unsigned* number);      // game.c: a checksum of the rac
 namespace online {
 namespace {
 constexpr int kPlayers = 4, kPort = 7475;
-constexpr uint32_t kMagic = 0x325A4746;         // "FGZ2"; another number for each change of the protocol
+constexpr uint32_t kMagic = 0x335A4746;         // "FGZ3"; another number for each change of the protocol
 constexpr uint64_t kSecond = 1000000000ull, kGone = 10 * kSecond;
 constexpr int kMostFrames = 60;                 // readings in one packet
 enum Kind : uint8_t { HELLO = 1, REFUSED, LOBBY, HERE, START, INPUT, BYE };
@@ -65,8 +68,25 @@ enum Why : uint8_t { OTHER_VERSION = 1, OTHER_FILES, FULL, ALREADY_PLAYING, LEFT
 struct Pad { uint8_t bytes[11]; };              // buttons, sticks, triggers, whether it is there
 struct Stream {                 // what one player did, as far as it is known here
   std::deque<Pad> pads;
+  std::deque<uint64_t> came;    // when each one did
   uint32_t first = 0;           // the number of the oldest that is kept
   uint32_t end() const { return first + uint32_t(pads.size()); }
+  void add(const Pad& pad) { pads.push_back(pad), came.push_back(host_ns()); }
+};
+
+// How much earlier than needed one player's readings came, in milliseconds; below 0 the game had to wait.
+constexpr float kFrame = 1000.0f / 59.94f, kUnknown = -1000;
+struct Spare {
+  float last[120];
+  uint32_t count = 0;
+  void add(float ms) { last[count++ % 120] = ms; }
+  float low() const {           // all but two of the last two seconds had more
+    if (count < 120) return kUnknown;
+    float sorted[120];
+    std::copy_n(last, 120, sorted);
+    std::nth_element(sorted, sorted + 2, sorted + 120);
+    return sorted[2];
+  }
 };
 
 struct Address { sockaddr_storage at{}; socklen_t size = 0; };
@@ -90,6 +110,9 @@ struct Peer {
   float trip = 0;               // of ten, eight are faster
   uint32_t has[kPlayers] = {};  // it has each player's readings before these
   uint32_t late[kPlayers] = {}; // how often it had to wait for each player
+  float spare[kPlayers] = {kUnknown, kUnknown, kUnknown, kUnknown};     // of each player's readings, there
+  float least = kUnknown;       // from the host: of this PC's readings, wherever they are needed first
+  int delay = 0;                // its player's
   uint32_t sum_number = 0, sum = 0;
 };
 
@@ -111,6 +134,7 @@ uint32_t s_seed;
 Stream s_players[kPlayers];
 uint32_t s_read;                // the game's next reading
 uint32_t s_late_for[kPlayers];  // how often the game here waited for each player
+Spare s_spare[kPlayers];
 int s_device;                   // the controller here that is used
 
 const char* version() { return FZGX_REVISION " " FZGX_REGION; }
@@ -244,7 +268,7 @@ uint32_t have() {               // everybody's readings before this one are here
 }
 void stand_in() {               // the host: whoever left lets go of everything, and the others race on
   for (int i = 1; i < s_count; ++i)
-    while (s_peers[i].gone && s_players[i].end() < s_players[0].end()) s_players[i].pads.push_back(kNothing);
+    while (s_peers[i].gone && s_players[i].end() < s_players[0].end()) s_players[i].add(kNothing);
 }
 void forget_old() {             // what the game has read and nobody asks for any more
   for (int j = 0; j < s_count; ++j) {
@@ -253,7 +277,7 @@ void forget_old() {             // what the game has read and nobody asks for an
       for (int i = 1; i < s_count; ++i) if (i != j && !s_peers[i].gone) oldest = std::min(oldest, s_peers[i].has[j]);
     } else if (j == s_me) oldest = std::min(oldest, s_peers[0].has[j]);
     Stream& s = s_players[j];
-    while (s.first < oldest && !s.pads.empty()) s.pads.pop_front(), ++s.first;
+    while (s.first < oldest && !s.pads.empty()) s.pads.pop_front(), s.came.pop_front(), ++s.first;
   }
 }
 
@@ -264,10 +288,18 @@ uint32_t waits_for(int j) {
   return n;
 }
 
+// The least time to spare that a player's readings have anywhere: the host knows everybody's.
+float least_spare(int j) {
+  float least = j == s_me ? 1000.0f : s_spare[j].low();
+  for (int i = 1; i < s_count; ++i) if (i != j && !s_peers[i].gone) least = std::min(least, s_peers[i].spare[j]);
+  return least;
+}
+
 // What arrived of each player, and what the other side lacks: from the host all others' readings, from a guest its own.
 void send_input_to(const Peer& p, int index) {
   Writer w(INPUT, s_hosting ? p.token : s_token);
-  for (int j = 0; j < s_count; ++j) w.number(s_players[j].end(), 4), w.number(s_hosting ? waits_for(j) : s_late_for[j], 4);
+  for (int j = 0; j < s_count; ++j) w.number(s_players[j].end(), 4), w.number(s_hosting ? waits_for(j) : s_late_for[j], 4), w.number(uint16_t(int16_t(s_spare[j].low() * 10)), 2);
+  w.number(uint16_t(int16_t((s_hosting ? least_spare(index) : 0) * 10)), 2), w.number(s_delay, 1);
   for (int j = 0; j < s_count; ++j) {
     if (s_hosting ? j == index : j != s_me) continue;
     const Stream& s = s_players[j];
@@ -319,16 +351,20 @@ void begin(int me, int count, int delay, uint32_t seed) {
   port_online_seed = seed;
   // The first readings come before anybody could have pressed anything.
   s_read = 0;
-  for (Stream& s : s_players) s.first = 0, s.pads.assign(size_t(delay), kNothing);
-  for (Peer& p : s_peers) std::fill_n(p.has, kPlayers, uint32_t(delay)), p.heard = p.moved = host_ns();
+  for (Stream& s : s_players) s.first = 0, s.pads.assign(size_t(delay), kNothing), s.came.assign(size_t(delay), host_ns());
+  for (Peer& p : s_peers) std::fill_n(p.has, kPlayers, uint32_t(delay)), p.delay = delay, p.heard = p.moved = host_ns();
   std::printf("online: player %d of %d, delay %d\n", me + 1, count, delay);
 }
 
 bool s_news;                    // the host has something to pass on
 void receive_input(Reader& r, Peer& p, int index) {
   uint32_t has[kPlayers], late[kPlayers];
-  for (int j = 0; j < s_count; ++j) has[j] = uint32_t(r.number(4)), late[j] = uint32_t(r.number(4));
+  float spare[kPlayers];
+  for (int j = 0; j < s_count; ++j) has[j] = uint32_t(r.number(4)), late[j] = uint32_t(r.number(4)), spare[j] = float(int16_t(r.number(2))) / 10;
+  const float least = float(int16_t(r.number(2))) / 10;
+  const int delay = int(r.number(1));
   if (!r.good) return;
+  std::copy_n(spare, s_count, p.spare), p.least = least, p.delay = delay;
   for (int j = 0; j < s_count; ++j) if (has[j] <= s_players[j].end()) p.has[j] = std::max(p.has[j], has[j]);
   p.heard = host_ns();
   for (int j = 0; j < s_count; ++j) p.late[j] = std::max(p.late[j], late[j]);
@@ -339,7 +375,7 @@ void receive_input(Reader& r, Peer& p, int index) {
     for (uint32_t k = 0; k < n; ++k) {
       Pad pad;
       r.bytes(&pad, sizeof pad);
-      if (r.good && from + k == s_players[j].end() && s_players[j].pads.size() < kMostKept && from + k < s_read + kMostAhead) s_players[j].pads.push_back(pad), s_news = true;
+      if (r.good && from + k == s_players[j].end() && s_players[j].pads.size() < kMostKept && from + k < s_read + kMostAhead) s_players[j].add(pad), s_news = true;
     }
   }
   const uint32_t number = uint32_t(r.number(4)), sum = uint32_t(r.number(4));
@@ -555,7 +591,7 @@ uint64_t sum_files() {
 }
 
 int guests() { int n = 0; for (int i = 1; i < kPlayers; ++i) n += s_peers[i].used; return n; }
-// Enough for a reading to go from one guest over the host to another, the two that are farthest away, and a frame to spare.
+// Enough for a reading to go from one guest over the host to another, the two that are farthest away, and some ms to spare.
 int needed_delay() {
   float one = 0, two = 0;
   for (int i = 1; i < kPlayers; ++i) {
@@ -564,7 +600,7 @@ int needed_delay() {
     if (way > one) two = one, one = way;
     else two = std::max(two, way);
   }
-  return std::clamp(int((one + two) / 2 / 16.7f + 2.5f), 2, 30);
+  return std::clamp(int(((one + two) / 2 + 6) / kFrame + 1), 1, 30);
 }
 
 void start_as_host() {
@@ -594,8 +630,63 @@ void waited(uint64_t ns) {
   if (!trace || s_read < last + 300) return;
   std::fprintf(stderr, "online: %.1f frames a second, waited %.1f ms a frame, ready", (s_read - last) * 1e9 / double(host_ns() - since), double(all) / 1e6 / (s_read - last));
   for (int i = 0; i < s_count; ++i) std::fprintf(stderr, " %d", int(s_players[i].end() - s_read));
+  std::fprintf(stderr, "; delay %d; ms to spare: mine %.1f, theirs", s_delay, s_hosting ? least_spare(s_me) : s_peers[0].least);
+  for (int i = 0; i < s_count; ++i) if (i != s_me) std::fprintf(stderr, " %.1f", s_spare[i].low());
   std::fprintf(stderr, "\n");
   last = s_read, all = 0, since = host_ns();
+}
+
+// By how much this PC runs ahead of another, in milliseconds. The way there takes as long as the way back, so without the delays
+// the readings of both have the same time to spare when both games run at the same time.
+float ahead_of(int i) {
+  const float here = s_spare[i].low(), there = s_peers[i].spare[s_me];
+  if (here < -5 || there < -5) return 0;        // whoever is ahead by so much has to wait anyway
+  return ((there - float(s_delay) * kFrame) - (here - float(s_peers[i].delay) * kFrame)) / 2;
+}
+void keep_step() {              // a third of a millisecond a frame, which nobody sees
+  static uint32_t checked;
+  static float ahead;
+  if (s_read >= checked + 180) {
+    checked = s_read, ahead = 0;
+    if (!s_hosting) ahead = ahead_of(0);
+    else for (int i = 1; i < s_count; ++i) if (!s_peers[i].gone) ahead = std::max(ahead, ahead_of(i));
+    if (ahead < 1.5f) ahead = 0;
+  }
+  if (ahead <= 0) return;
+  const float part = std::min(ahead, 0.33f);
+  ahead -= part, port_waited(uint64_t(part * 1e6f));
+}
+
+// This player's new reading. The delay changes by leaving one out or giving one twice.
+void add_mine(const Pad& mine, bool slow_frame) {
+  static const bool fixed = std::getenv("FZGX_DELAY");
+  static const int most = s_delay + 5;
+  static uint32_t checked, changed, shortened, waits, slow, hold = 240, rest = hold;
+  static int good, bad;         // so many times two seconds with a frame to spare, or with others waiting
+  Stream& s = s_players[s_me];
+  slow += slow_frame;
+  if (!fixed && s_read >= checked + 120) {
+    checked = s_read;
+    const uint32_t all = s_hosting ? waits_for(s_me) : s_peers[0].late[s_me], now = all - waits;
+    const float spare = s_hosting ? least_spare(s_me) : s_peers[0].least;
+    waits = all;
+    good = spare > 2 * kFrame ? 2 : spare > kFrame + 2 ? good + 1 : 0;
+    rest = spare > 2 * kFrame ? 150 : hold;
+    // One pause, for loading perhaps, is not the line's fault. And when this PC is too slow itself, more delay does not help.
+    bad = slow >= 4 || now < 3 ? 0 : now >= 12 ? 2 : bad + 1;
+    slow = 0;
+    if (bad >= 2 && s_delay < most && s_read > changed + 150) {
+      hold = shortened && s_read < shortened + 900 ? std::min(hold * 2, 3600u) : 240;    // it was too short: try again later
+      s.add(mine), ++s_delay, changed = s_read, bad = 0;
+      std::fprintf(stderr, "online: delay %d\n", s_delay);
+    }
+  }
+  if (good >= 2 && s_delay > 1 && s_read > changed + rest && !std::memcmp(s.pads.back().bytes, mine.bytes, 2)) {
+    --s_delay, changed = shortened = s_read, good = 0;          // no button changes just now, so nothing is lost
+    std::fprintf(stderr, "online: delay %d\n", s_delay);
+    return;
+  }
+  s.add(mine);
 }
 
 ImGuiWindowFlags plain() { return ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove; }
@@ -711,30 +802,14 @@ bool lobby() {
   return s_on;
 }
 
-void ready_for_frame() {
-  if (!s_on) return;
-  static bool started;          // before the game's first frame there is nothing to wait for
-  if (!std::exchange(started, true)) return;
-  look();
-  const uint64_t since = host_ns();
-  note_missing();
-  while (have() <= s_read) {
-    if (host_ns() - since > kSecond / 2) {      // the picture stays black behind the message
-      while (!aurora_begin_frame()) {}
-      if (ImGui::GetCurrentContext() && ImGui::GetFrameCount()) {
-        const ImVec2 size = ImGui::GetIO().DisplaySize;
-        ImGui::SetNextWindowPos({size.x / 2, size.y / 2}, 0, {0.5f, 0.5f});
-        ImGui::Begin("waiting", nullptr, plain() | ImGuiWindowFlags_AlwaysAutoResize);
-        ImGui::TextUnformatted("Waiting for the other players ...");
-        ImGui::End();
-      }
-      aurora_end_frame();
-      for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; ++e) if (e->type == AURORA_EXIT) port_quit();
-    }
-    host_sleep(200000);
-    look();
-  }
-  waited(host_ns() - since);
+// Nothing came for a while: the picture stays black behind the message.
+static void draw_waiting() {
+  if (!ImGui::GetCurrentContext() || !ImGui::GetFrameCount()) return;
+  const ImVec2 size = ImGui::GetIO().DisplaySize;
+  ImGui::SetNextWindowPos({size.x / 2, size.y / 2}, 0, {0.5f, 0.5f});
+  ImGui::Begin("waiting", nullptr, plain() | ImGuiWindowFlags_AlwaysAutoResize);
+  ImGui::TextUnformatted("Waiting for the other players ...");
+  ImGui::End();
 }
 
 void pads(PADStatus* four) {
@@ -743,28 +818,20 @@ void pads(PADStatus* four) {
   for (int i = 0; i < 4; ++i)
     if (four[i].err == PAD_ERR_NONE && (four[i].button || std::abs(four[i].stickX) > 40 || std::abs(four[i].stickY) > 40)) { s_device = i; break; }
   const Pad mine = four[s_device].err == PAD_ERR_NONE ? pack(four[s_device]) : kNothing;
-  s_players[s_me].pads.push_back(mine);
-  // The line got worse, or was measured on a good moment: one frame more of delay, a few times at most. It is each player's own matter.
-  // When this PC is too slow itself, more delay does not help.
-  static uint32_t checked, waits, slow;
   static uint64_t last;
-  slow += host_ns() - last - s_waited > kSecond / 50;
-  static int more = std::getenv("FZGX_DELAY") ? 0 : 5;
-  if (s_read >= checked) {
-    const uint32_t now = s_hosting ? waits_for(s_me) : s_peers[0].late[s_me];
-    if (now >= waits + 6 && more > 0 && slow < 4 && s_read > 300) --more, s_players[s_me].pads.push_back(mine), std::fprintf(stderr, "online: one frame more delay\n");
-    waits = now, slow = 0, checked = s_read + 120;
-  }
+  add_mine(mine, host_ns() - last - s_waited > kSecond / 50);
   send_input();
   const uint64_t since = host_ns();
   note_missing();
   while (have() <= s_read) {
     host_sleep(200000);
     look();
-    SDL_PumpEvents();
-    if (SDL_HasEvent(SDL_EVENT_QUIT) || SDL_HasEvent(SDL_EVENT_WINDOW_CLOSE_REQUESTED)) port_quit();
+    if (host_ns() - since > kSecond / 2) port_show_only(draw_waiting);
   }
   waited(host_ns() - since);
+  for (int i = 0; i < s_count; ++i)
+    if (i != s_me) s_spare[i].add(float(double(int64_t(since - s_players[i].came[s_read - s_players[i].first])) / 1e6));
+  keep_step();
   for (int i = 0; i < 4; ++i) {
     four[i] = {};
     four[i].err = PAD_ERR_NO_CONTROLLER;

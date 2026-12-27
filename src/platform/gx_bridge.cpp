@@ -270,10 +270,20 @@ int port_show_frame() {
     std::printf("%u frames\n", s_frames);
     port_quit();
   }
-  online::ready_for_frame();
+  if (online::on()) online::beat();
   begin_frame();
   smooth::begin_frame();
   return 1;
+}
+
+// Between two of the game's pictures.
+void port_show_only(void (*draw)()) {
+  fifo::drain();
+  aurora_enable_present(true);
+  draw();
+  aurora_end_frame();
+  handle_events();
+  begin_frame();
 }
 
 // The game asks the time in a loop until the graphics card is done. Commands are read on another thread: wait for that one instead.

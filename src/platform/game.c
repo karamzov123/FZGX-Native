@@ -197,6 +197,33 @@ static void trace_state(const CarBody *cars) {
     last_sum = sum ^ game_rand_seed * 31, sum_number = frame / 60;
 }
 
+/* FZGX_TRACE_FACES=N: every N frames, and while they differ for more than a second, the first six cars of the race and the six
+ * portraits on the left. */
+#include "rel/main_rel/face.h"
+#include "rel/main_rel/sel_static_api.h"
+#include "game/name_tables.h"
+FaceListEntry *face_find_by_rank(s32 player);
+int sprintf(char *, const char *, ...);
+int atoi(const char *);
+static void trace_faces(void) {
+    static int every = -1, frame, wrong;
+    char line[300];
+    int n = 0, same = 1;
+    if (every < 0) every = getenv("FZGX_TRACE_FACES") ? atoi(getenv("FZGX_TRACE_FACES")) : 0;
+    ++frame;
+    if (!every || mode_current != MD_GAME || !face_entries || !car_get_first_body()) return;
+    for (int r = 0; r < face_entry_count; ++r) {
+        const FaceListEntry *f = face_find_by_rank(r);
+        int car = -1;
+        for (int i = 0; i < car_get_count(); ++i) if (car_get_rank(i) == r) car = i;
+        n += sprintf(line + n, " %d/%d", car, f ? (int)f->car_index : -1);
+        if (car >= 0) n += sprintf(line + n, " %s", rob_chara_file_names[sels_get_car_chara_id(sels_get_stock_car(car_get_kind(car)))]);
+        same &= f && car == (int)f->car_index;
+    }
+    wrong = same ? 0 : wrong + 1;
+    if (frame % every == 0 || wrong % 60 == 59) OSReport("faces %d submode %d wrong %d me %d:%s\n", frame, game_submode, wrong, car_get_rank(0), line);
+}
+
 void port_view_layout(void);    /* views.c */
 void port_test_frame(void) {
     static int on = -1;
@@ -206,6 +233,7 @@ void port_test_frame(void) {
     port_direct_start_frame();
     car = car_get_first_body();
     trace_state(car);
+    trace_faces();
     if (on < 0) on = getenv("FZGX_AUTODRIVE") != 0;
     if (on && car) for (int i = 0; i < car_get_count(); ++i, ++car) {
         const s8 port = car->port;

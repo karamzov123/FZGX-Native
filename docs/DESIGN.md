@@ -18,8 +18,8 @@ starting from a disc image. The game's logic stays at 60 steps a second: `smooth
 - A race on real Windows (there it is only started; races were run under Wine). Every Story chapter was run to its ending on the American version, and chapters 2 and 9 with the start of the credits on the other two; except for chapter 8, by setting the script's "won" flag, so no player has won them yet.
 - A published custom track, made with the community's tools (so far only the game's own courses in each other's places).
 - An online race between two homes, and with a real Windows PC.
-- The delay online. A guest notices it even on one home network (PC against handheld, 3 frames or more). First find out how low it can go on a
-  good line; then perhaps a look ahead (rollback), which hides it.
+- The delay online, over 1 or 2 frames: only a look ahead (rollback) could hide the rest. It needs the whole state of the game saved and
+  brought back within a frame, sound and drawing left out while it catches up.
 
 **Mods (`find_mods` in first_start.cpp, `prepare_mods` in tools/import_disc.py).** A mod is a folder with files of the console's disc. They go
 through the importer like the disc's own, into `mods-ready-REGION`, and only when they changed. disc.c then opens them in place of the disc's
@@ -33,7 +33,12 @@ controllers, two copies do the same, on Linux and Windows alike, as long as time
 mathematics are used, and nothing that differs from PC to PC reaches the game: there are no memory cards, the picture is 16:9, everything is
 unlocked. What a player presses at reading n counts at reading n + delay everywhere. Guests send to the host, which passes everything on at once.
 UDP packets repeat what is not confirmed yet. A PC that lacks a reading waits, and then keeps the later pace, so the PCs fall into step.
-The host sets the delay from the measured line; a player for whom the others wait often adds a frame, five at most.
+The host sets the first delay from the measured line. From then on everybody measures how early the others' readings come before they are needed
+and tells them. A player whose readings always have more than a frame to spare leaves one out; one for whom the others keep waiting gives one
+twice, up to five more than at the start. One pause for loading changes nothing. The way there takes as long as the way back, so these times also tell which PC runs ahead: that one
+slows down by a third of a millisecond a frame, or else the other side alone would need more delay. Readings are waited for when the game reads its
+controllers, not earlier: waiting after each picture cost almost a frame. Measured: 1 frame on one computer, 1 to 2 between a PC and a handheld
+over Wi-Fi (3 to 4 before), 3 with 30 to 45 ms each way and 2% loss. `FZGX_TRACE_ONLINE=1` shows the time to spare.
 Once a second a checksum of all cars and the random number is compared: a guest whose game differs has to go.
 The host answers nobody but with a short refusal who does not send the join code, a new one for each lobby. It travels unencrypted, as the buttons do.
 Who sends nothing useful for 10 seconds is dropped, whatever else arrives.
