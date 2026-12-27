@@ -192,7 +192,9 @@ void set_note(const std::string& text) { std::fprintf(stderr, "online: %s\n", te
 std::string reason(int why) {
   switch (why) {
   case OTHER_VERSION: return "The host has another version or region of this program. Everybody needs the same one.";
-  case OTHER_FILES: return "The host's game files or mods are not the same as yours.";
+  case OTHER_FILES:
+    if (std::getenv("FZGX_CHANGED_FILES")) return "You have mods on and the host does not have the same ones. The settings, page Game, turn them off.";
+    return "The host's game files or mods are not the same as yours.";
   case FULL: return "There is no place left: four players are the most.";
   case ALREADY_PLAYING: return "The host's game has started already.";
   case GAMES_DIFFER: return "The game no longer runs the same on every PC, so it had to stop. Please report this.";

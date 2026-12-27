@@ -5,7 +5,10 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.os.Bundle;
 import android.system.Os;
+import android.view.InputDevice;
+import android.view.MotionEvent;
 import dev.encounter.aurora.AuroraSurface;
+import java.util.HashSet;
 import org.libsdl.app.SDLActivity;
 import org.libsdl.app.SDLSurface;
 
@@ -33,6 +36,21 @@ public class GameActivity extends SDLActivity {
         } catch (android.system.ErrnoException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    // SDL takes the first position it hears of for the one at rest, and Android tells none before something moves: the first pull of a
+    // trigger would be lost. So each controller begins with everything at rest.
+    private final HashSet<Integer> known = new HashSet<>();
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && known.add(event.getDeviceId())) {
+            final MotionEvent.PointerProperties[] pointer = {new MotionEvent.PointerProperties()};
+            final MotionEvent.PointerCoords[] rest = {new MotionEvent.PointerCoords()};
+            final MotionEvent first = MotionEvent.obtain(event.getDownTime(), event.getEventTime(), MotionEvent.ACTION_MOVE, 1, pointer, rest,
+                0, 0, 1, 1, event.getDeviceId(), 0, event.getSource(), 0);
+            super.dispatchGenericMotionEvent(first);
+            first.recycle();
+        }
+        return super.dispatchGenericMotionEvent(event);
     }
 
     @Override protected String[] getArguments() {
