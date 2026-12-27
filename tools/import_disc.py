@@ -5,21 +5,66 @@ import_disc.py --mods MODS DISC OUT: prepare the changed files in the folders of
 The game's files are big-endian and hold 32-bit offsets that the game turns into pointers. This rewrites them once for a
 64-bit little-endian machine, also inside archives and .lz files, so that the game's own loaders can use them as they are.
 Streams (.adx .ahx .sfd), texts and pixels stay as they are. Nothing of the result may be shared: it is the game's data."""
-import concurrent.futures as cf, json, os, pathlib, re, struct, sys, time
+import json, os, pathlib, re, struct, sys, time
 R = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(R / 'extern/fzgx/tools'), str(R / 'extern/fzgx/tools/consolidate')]
 import avlz, hostconv, hostmodel_convert as models
 
 
+def part_of(image, at, size):
+    """`image` is a path, or "fd:N" for a file that is open as number N: Android gives an app no path to what the player chose"""
+    if image.startswith('fd:'):
+        return b''.join(iter_parts(int(image[3:]), at, size))
+    with open(image, 'rb') as f:
+        f.seek(at)
+        return f.read(size)
+
+
+def iter_parts(fd, at, size):
+    while size > 0 and (data := os.pread(fd, size, at)):
+        yield data
+        at, size = at + len(data), size - len(data)
+
+
+def in_parallel(function, jobs):
+    """The results of function(job), in any order. On several processors, for Python runs on one at a time."""
+    count = max(1, min(12, os.cpu_count() - 2))
+    if sys.platform != 'android':
+        import concurrent.futures as cf
+        with cf.ProcessPoolExecutor(count) as pool:
+            yield from pool.map(function, jobs, chunksize=4)
+        return
+    # Android has no semaphores for that module. Here the processes take numbers of jobs from one pipe and write lines to another.
+    numbers, results = os.pipe(), os.pipe()
+    children = []
+    for _ in range(count):
+        if child := os.fork():
+            children.append(child)
+            continue
+        bad = 1
+        try:
+            os.close(numbers[1])
+            while number := os.read(numbers[0], 4):
+                line = json.dumps(function(jobs[int.from_bytes(number, 'little')]))
+                os.write(results[1], line.encode() + b'\n')        # shorter than 4096, so that lines do not mix
+            bad = 0
+        finally:
+            os._exit(bad)
+    os.close(numbers[0]), os.close(results[1])
+    with open(numbers[1], 'wb') as out:
+        out.write(b''.join(i.to_bytes(4, 'little') for i in range(len(jobs))))
+    with open(results[0], encoding='utf-8') as lines:
+        yield from map(json.loads, lines)
+    if any([os.waitpid(child, 0)[1] for child in children]):
+        sys.exit('A process ended early. Is there enough memory?')
+
+
 def disc_files(image):
     """{path: (offset, size)} of a GameCube disc image"""
-    with open(image, 'rb') as f:
-        head = f.read(0x440)
-        if head[:6] not in BOOT_PICTURES:
-            sys.exit(f'{image}: not a disc of F-Zero GX, but {head[:6]!r}')
-        offset, size = struct.unpack_from('>II', head, 0x424)
-        f.seek(offset)
-        table = f.read(size)
+    head = part_of(image, 0, 0x440)
+    if head[:6] not in BOOT_PICTURES:
+        sys.exit(f'{image}: not a disc of F-Zero GX, but {head[:6]!r}')
+    table = part_of(image, *struct.unpack_from('>II', head, 0x424))
     count, files, folders = struct.unpack_from('>I', table, 8)[0], {}, []
     folders.append((count, ''))
     for i in range(1, count):
@@ -292,29 +337,22 @@ BOOT_PICTURES = {b'GFZE01': 0x80095EC0, b'GFZP01': 0x80097DA0, b'GFZJ01': 0x8009
 
 def boot_picture(image, out):
     """The logo at start-up is data of the main program, not a file."""
-    with open(image, 'rb') as f:
-        at, length = BOOT_PICTURES[f.read(6)], 0x8C000
-        f.seek(0x420)
-        dol = struct.unpack('>I', f.read(4))[0]
-        f.seek(dol)
-        head = struct.unpack('>54I', f.read(0xD8))
-        for offset, address, size in zip(head[:18], head[18:36], head[36:54]):
-            if address <= at and at + length <= address + size:
-                f.seek(dol + offset + at - address)
-                pathlib.Path(out, 'port').mkdir(parents=True, exist_ok=True)
-                pathlib.Path(out, 'port', 'boot_picture.bin').write_bytes(f.read(length))
-                return
+    at, length = BOOT_PICTURES[part_of(image, 0, 6)], 0x8C000
+    dol = struct.unpack('>I', part_of(image, 0x420, 4))[0]
+    head = struct.unpack('>54I', part_of(image, dol, 0xD8))
+    for offset, address, size in zip(head[:18], head[18:36], head[36:54]):
+        if address <= at and at + length <= address + size:
+            pathlib.Path(out, 'port').mkdir(parents=True, exist_ok=True)
+            pathlib.Path(out, 'port', 'boot_picture.bin').write_bytes(part_of(image, dol + offset + at - address, length))
+            return
     sys.exit(f'{image}: no boot picture')
 
 
 def one(job):
     image, out, name, offset, size, other = job
-    with open(image, 'rb') as f:
-        f.seek(offset)
-        data = f.read(size)
-        if other:
-            f.seek(other[0])
-            other = f.read(other[1])
+    data = part_of(image, offset, size)
+    if other:
+        other = part_of(image, *other)
     start = time.time()
     try:
         if other and name.endswith('.tbl'):     # the bank says what the waves are
@@ -398,11 +436,7 @@ def prepare_mods(mods, disc, out):
         if old.get(name) is None or old[name] != now['files'].get(name):
             path.unlink()
     jobs = [(n, str(p), str(disc), str(out)) for n, p in found.items() if not (out / n).exists()]
-    if len(jobs) > 3:
-        with cf.ProcessPoolExecutor(max(1, min(12, os.cpu_count() - 2))) as pool:
-            done = list(pool.map(one_mod, jobs))
-    else:
-        done = list(map(one_mod, jobs))
+    done = list((in_parallel if len(jobs) > 3 else map)(one_mod, jobs))
     wrong = wrong + [error for _, error in done if error]
     print(f'{sum(not e for _, e in done)} changed files prepared')
     for line in wrong:
@@ -425,12 +459,13 @@ def main():
     jobs.sort(key=lambda j: -j[4] * ('.lz' in j[2]))
     boot_picture(image, out)
     slow, bad = [], 0
-    with cf.ProcessPoolExecutor(max(1, min(12, os.cpu_count() - 2))) as pool:
-        for name, error, seconds in pool.map(one, jobs, chunksize=4):
-            slow.append((seconds, name))
-            if error:
-                bad += 1
-                print(f'{name}: {error}')
+    for name, error, seconds in in_parallel(one, jobs):
+        slow.append((seconds, name))
+        if error:
+            bad += 1
+            print(f'{name}: {error}')
+        if 'FZGX_PROGRESS' in os.environ and len(slow) % 40 == 0:
+            print(f'progress {len(slow) * 100 // len(jobs)}', flush=True)
     print(f'{len(jobs) - bad} of {len(jobs)} files written to {out}; slowest {max(slow)}')
     if not bad and not pattern:
         pathlib.Path(out, 'port', 'format').write_text(f'{FORMAT}\n')

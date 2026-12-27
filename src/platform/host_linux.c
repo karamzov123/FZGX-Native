@@ -26,7 +26,7 @@ void host_sleep(unsigned long long ns) {
 }
 
 #ifdef __ANDROID__
-void host_become(const char *const *arguments, char **environment) { (void)arguments, (void)environment; }     /* src/android/restart.cpp */
+void host_become(const char *const *arguments, char **environment) { (void)arguments, (void)environment; }     /* src/android/android.cpp */
 
 void *host_map(uintptr_t address, size_t size) {
     uintptr_t at;

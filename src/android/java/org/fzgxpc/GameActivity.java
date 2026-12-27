@@ -6,8 +6,18 @@ import android.content.pm.ApplicationInfo;
 import android.os.Bundle;
 import android.system.Os;
 import android.view.InputDevice;
+import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.TextView;
 import dev.encounter.aurora.AuroraSurface;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.HashSet;
 import org.libsdl.app.SDLActivity;
 import org.libsdl.app.SDLSurface;
@@ -20,6 +30,13 @@ public class GameActivity extends SDLActivity {
     @Override protected void onCreate(Bundle state) {
         final Intent intent = getIntent();
         set("FZGX_ONLINE_NOTE", intent.getStringExtra("note"));
+        final File app = new File(getFilesDir(), "app");
+        unpack(app);
+        final String libraries = getApplicationInfo().nativeLibraryDir;
+        set("FZGX_PYTHON", libraries + "/libpython.so");        // a program: Android starts only what is in this folder
+        set("LD_LIBRARY_PATH", libraries);
+        set("PYTHONHOME", app.getPath());
+        set("FZGX_PROGRESS", "1");
         // Tests on a debug build: adb shell am start -n .../.GameActivity --es set "FZGX_FRAMES=100;FZGX_INPUT=..."
         final String tests = intent.getStringExtra("set");
         if (tests != null && isDebug())
@@ -29,6 +46,51 @@ public class GameActivity extends SDLActivity {
             }
         super.onCreate(state);
     }
+
+    // What came with the app and has to be a file: once after each installation.
+    private void unpack(File to) {
+        try {
+            final long installed = getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
+            final File done = new File(to, "installed-" + installed);
+            if (done.exists()) return;
+            copy("app", to);
+            new FileOutputStream(done).close();
+        } catch (IOException | android.content.pm.PackageManager.NameNotFoundException e) {
+            throw new RuntimeException(e);
+        }
+    }
+    private void copy(String from, File to) throws IOException {
+        final String[] names = getAssets().list(from);
+        if (names.length > 0) {
+            to.mkdirs();
+            for (String name : names) copy(from + "/" + name, new File(to, name));
+            return;
+        }
+        try (InputStream in = getAssets().open(from); OutputStream out = new FileOutputStream(to)) {
+            final byte[] part = new byte[1 << 16];
+            for (int n; (n = in.read(part)) > 0;) out.write(part, 0, n);
+        }
+    }
+
+    // Called by the game: a text over everything while files are prepared, or null when that is done.
+    private TextView work;
+    public void showWork(String text) {
+        runOnUiThread(() -> {
+            if (work == null) {
+                work = new TextView(this);
+                work.setGravity(Gravity.CENTER);
+                work.setTextSize(22);
+                work.setTextColor(0xFFFFFFFF);
+                work.setBackgroundColor(0xFF000000);
+                addContentView(work, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+            work.setText(text);
+            work.setVisibility(text == null ? View.GONE : View.VISIBLE);
+            if (text == null) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
+    }
+
     private boolean isDebug() { return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0; }
     private static void set(String name, String value) {
         try {

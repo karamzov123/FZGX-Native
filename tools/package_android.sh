@@ -1,6 +1,7 @@
-#!/bin/sh
+#!/bin/bash
 # tools/package_android.sh BUILD OUTPUT.apk: makes the app from a build for Android. No Gradle: the SDK's own tools are enough.
 # ANDROID_HOME: the SDK (default: ~/Android/Sdk). KEYSTORE and KEYSTORE_PASS: the key it is signed with (default: a new one for tests).
+# PYTHON: the folder "prefix" of python.org's download for Android (aarch64), which prepares the game's files on the device.
 # RELEASE=1 leaves out what tests need.
 set -e
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -12,9 +13,19 @@ platform=$(ls -d "$sdk"/platforms/android-* | sort -V | tail -1)/android.jar
 strip=$(ls "$sdk"/ndk/*/toolchains/llvm/prebuilt/*/bin/llvm-strip | sort -V | tail -1)
 java=$(sed -n 's/^AURORA_SDL3_JAVA_SOURCE_DIR:INTERNAL=//p' "$build/CMakeCache.txt")
 work=$(mktemp -d "$build/apk.XXXXXX")
-mkdir -p "$work/classes" "$work/lib/arm64-v8a" "$work/assets"
+python=${PYTHON:?is not set, see above}
+libraries=$work/lib/arm64-v8a app=$work/assets/app
+mkdir -p "$work/classes" "$libraries" "$app/tools" "$app/extern/fzgx/tools/consolidate" "$app/lib/python3.14/lib-dynload"
 for name in fzgx loader; do "$strip" -o "$work/lib/arm64-v8a/lib$name.so" "$build/lib$name.so"; done
-cp "$build/initial_pipeline_cache.db" "$work/assets/"
+"$strip" -o "$libraries/libpython.so" "$build/python"
+"$strip" -o "$libraries/libpython3.14.so" "$python/lib/libpython3.14.so"
+cp "$build/initial_pipeline_cache.db" "$app/"
+cp "$here/tools/import_disc.py" "$app/tools/"
+cp "$here/extern/fzgx/tools/avlz.py" "$app/extern/fzgx/tools/"
+cp "$here"/extern/fzgx/tools/consolidate/{hostconv,hostmodel_convert}.py "$app/extern/fzgx/tools/consolidate/"
+# of Python only what a small program needs; not packed, because the module that would unpack it is among the rest
+(cd "$python/lib/python3.14" && zip -q -0 -r "$app/lib/python314.zip" ./*.py collections concurrent encodings importlib json pathlib re string zipfile -x '*/__pycache__/*')
+for name in _struct _json _random _bisect fcntl math select zlib; do cp "$python/lib/python3.14/lib-dynload/$name".*.so "$app/lib/python3.14/lib-dynload/"; done
 javac -nowarn -source 17 -target 17 -classpath "$platform" -d "$work/classes" $(find "$java" "$here/extern/aurora/platforms/android/java" "$here/src/android/java" -name '*.java') 2>&1 |
     grep -v '^Note:\|^warning:\|warnings\{0,1\}$' || true
 "$tools/d8" --release --min-api 29 --lib "$platform" --output "$work" $(find "$work/classes" -name '*.class')

@@ -3,6 +3,8 @@
 namespace android {
 std::string folder();           // for the game's files, saves and settings; ends with /
 void write_log();               // what a terminal shows on a PC goes to log.txt in that folder
-std::string resources();        // the folder of initial_pipeline_cache.db, which has to be a file
+std::string resources();        // the folder with what came with the app (GameActivity.unpack)
+void show_work(const char* text);       // over everything, while nothing is drawn; NULL ends it
+int open_document(const char* uri);     // of a file that the player chose: its number, or -1. Other programs that this one starts have it too
 void restart(bool online, const char* note);            // note: what the online page says then
 } // namespace android
