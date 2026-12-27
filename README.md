@@ -60,7 +60,7 @@ This is a prerelease: please [report](https://github.com/karamzov123/FZGX-Native
 | Run to their endings by a test script, not yet won by a player | Story chapters 2 to 9 |
 | European and Japanese versions, not played to the end | The menus, a whole race, the start of Story chapter 1, a new save, emblems on the card |
 | Windows | Tried under Wine only so far: races, saves, settings, the first start |
-| Online play | Whole races between copies on one computer, Linux with Windows (under Wine) too, over simulated slow lines. Not yet between two homes |
+| Online play | Whole races between copies on one computer, Linux with Windows (under Wine) too, over simulated slow lines. A race over the internet too: a PC as host behind a home router, and a handheld that came in through a VPN |
 | Not tried yet | Saves and replays from a console |
 
 ## Online play

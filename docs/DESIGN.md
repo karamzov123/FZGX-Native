@@ -17,7 +17,7 @@ starting from a disc image. The game's logic stays at 60 steps a second: `smooth
 
 - A race on real Windows (there it is only started; races were run under Wine). Every Story chapter was run to its ending on the American version, and chapters 2 and 9 with the start of the credits on the other two; except for chapter 8, by setting the script's "won" flag, so no player has won them yet.
 - A published custom track, made with the community's tools (so far only the game's own courses in each other's places).
-- An online race between two homes, and with a real Windows PC.
+- An online race with a real Windows PC. (Over the internet it works: PC as host behind a home router with NAT-PMP, handheld through a VPN, delay 2 to 5 frames.)
 - The delay online, over 1 or 2 frames: only a look ahead (rollback) could hide the rest. It needs the whole state of the game saved and
   brought back within a frame, sound and drawing left out while it catches up.
 
