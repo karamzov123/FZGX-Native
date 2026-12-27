@@ -17,7 +17,9 @@ starting from a disc image. The game's logic stays at 60 steps a second: `smooth
 
 - A race on real Windows (there it is only started; races were run under Wine). Every Story chapter was run to its ending on the American version, and chapters 2 and 9 with the start of the credits on the other two; except for chapter 8, by setting the script's "won" flag, so no player has won them yet.
 - A published custom track, made with the community's tools (so far only the game's own courses in each other's places).
-- An online race between two homes, and with a real Windows PC. Then perhaps a look ahead (rollback) in place of the delay.
+- An online race between two homes, and with a real Windows PC.
+- The delay online. A guest notices it even on one home network (PC against handheld, 3 frames or more). First find out how low it can go on a
+  good line; then perhaps a look ahead (rollback), which hides it.
 
 **Mods (`find_mods` in first_start.cpp, `prepare_mods` in tools/import_disc.py).** A mod is a folder with files of the console's disc. They go
 through the importer like the disc's own, into `mods-ready-REGION`, and only when they changed. disc.c then opens them in place of the disc's
