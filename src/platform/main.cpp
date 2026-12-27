@@ -59,6 +59,7 @@ int main(int argc, char** argv) {
 #else
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
 #endif
+  settings::read();
   const bool together = online::wanted(argc, argv);
   find_game_files(argc, argv);
   AuroraConfig config{};

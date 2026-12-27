@@ -48,6 +48,11 @@ int open_document(const char* uri) {
   return number;
 }
 
+void use_library(const char* program) {
+  const std::string file = std::string(SDL_GetAndroidInternalStoragePath()) + "/library";
+  if (FILE* f = std::fopen(file.c_str(), "w")) std::fputs(program, f), std::fclose(f);
+}
+
 void restart(bool online, const char* note) {
   jvalue values[2] = {};
   values[0].z = online;

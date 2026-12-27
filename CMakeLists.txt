@@ -21,7 +21,8 @@ endif()
 add_subdirectory(extern/aurora EXCLUDE_FROM_ALL)
 
 set(FZGX ${CMAKE_SOURCE_DIR}/extern/fzgx)
-# The game differs a little in each region, so there is a program for each: fzgx, fzgx-europe, fzgx-japan.
+# The game differs a little in each region, so there is a program for each: fzgx, fzgx-europe, fzgx-japan. They stand in one folder, and
+# whichever is started goes on in the one for the player's disc (first_start.cpp).
 set(FZGX_REGION GFZE01 CACHE STRING "GFZE01 (USA), GFZP01 (Europe) or GFZJ01 (Japan)")
 set(_regions GFZE01 GFZP01 GFZJ01)          # in the order of the decomp's BUILD_VERSION
 set(_programs fzgx fzgx-europe fzgx-japan)
@@ -199,7 +200,7 @@ if(ANDROID)
 else()
   add_executable(fzgx)
 endif()
-target_sources(fzgx PRIVATE src/platform/main.cpp src/platform/online.cpp src/platform/first_start.cpp src/platform/settings.cpp src/platform/menu.cpp src/platform/lobby_page.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/touch.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> $<TARGET_OBJECTS:host> ${MODULE_OBJECTS})
+target_sources(fzgx PRIVATE src/platform/main.cpp src/platform/online.cpp src/platform/first_start.cpp src/platform/game_files.cpp src/platform/settings.cpp src/platform/menu.cpp src/platform/lobby_page.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/touch.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> $<TARGET_OBJECTS:host> ${MODULE_OBJECTS})
 target_compile_definitions(fzgx PRIVATE FZGX_SOURCE_DIR="${CMAKE_SOURCE_DIR}" FZGX_REGION="${FZGX_REGION}")
 # Players online need the same version.
 find_package(Git QUIET)
@@ -220,9 +221,7 @@ if(WIN32)
   target_link_libraries(fzgx PRIVATE ws2_32)
 endif()
 list(GET _programs ${FZGX_VERSION} _program)
-if(NOT ANDROID)
-  set_target_properties(fzgx PROPERTIES OUTPUT_NAME ${_program})
-endif()
+set_target_properties(fzgx PROPERTIES OUTPUT_NAME ${_program})
 # Every shader the game was seen to need. They are compiled at the first start, so that no picture waits for one later.
 configure_file(data/initial_pipeline_cache.db initial_pipeline_cache.db COPYONLY)
 target_link_libraries(fzgx PRIVATE nod::nod gx_bridge aurora::core aurora::gx aurora::vi aurora::pad)
@@ -240,4 +239,17 @@ elseif(ANDROID)
   target_link_options(fzgx PRIVATE -Wl,--gc-sections,-Bsymbolic,--version-script=${CMAKE_SOURCE_DIR}/src/android/exports.txt)
 else()
   target_link_options(fzgx PRIVATE -no-pie -Wl,--gc-sections)
+endif()
+
+# What players download: it makes a game of its own from their disc image, out of the folder "parts" beside it (tools/package.sh).
+if(NOT ANDROID)
+  add_executable(maker src/maker/maker.cpp src/platform/game_files.cpp)
+  target_compile_definitions(maker PRIVATE FZGX_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  target_link_libraries(maker PRIVATE nod::nod SDL3::SDL3)
+  set_target_properties(maker PROPERTIES OUTPUT_NAME make-fzero-gx)
+  if(WIN32)
+    target_link_options(maker PRIVATE -static)
+  else()
+    set_target_properties(maker PROPERTIES BUILD_RPATH "$ORIGIN/parts")
+  endif()
 endif()

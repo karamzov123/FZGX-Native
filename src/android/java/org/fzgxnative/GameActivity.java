@@ -23,11 +23,24 @@ import org.libsdl.app.SDLActivity;
 import org.libsdl.app.SDLSurface;
 
 public class GameActivity extends SDLActivity {
-    @Override protected String[] getLibraries() { return new String[] {"loader"}; }             // it loads libfzgx.so
-    @Override protected String getMainSharedObject() { return "libfzgx.so"; }
+    @Override protected String[] getLibraries() { return new String[] {"loader"}; }             // it loads the game
+    @Override protected String getMainSharedObject() { return "lib" + program + ".so"; }
     @Override protected SDLSurface createSDLSurface(Context context) { return new AuroraSurface(context); }
 
+    // The game of which region: the one that runs writes this file when another disc is chosen (android.cpp).
+    private String program = "fzgx";
+    private void chooseProgram() {
+        try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.FileReader(new File(getFilesDir(), "library")))) {
+            final String name = in.readLine();
+            if (name != null && new File(getApplicationInfo().nativeLibraryDir, "lib" + name + ".so").exists()) program = name;
+        } catch (IOException e) {
+            // none was chosen yet
+        }
+        set("FZGX_LIBRARY", program);
+    }
+
     @Override protected void onCreate(Bundle state) {
+        chooseProgram();
         final Intent intent = getIntent();
         set("FZGX_ONLINE_NOTE", intent.getStringExtra("note"));
         final File app = new File(getFilesDir(), "app");

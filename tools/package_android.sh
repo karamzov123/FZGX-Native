@@ -16,7 +16,7 @@ work=$(mktemp -d "$build/apk.XXXXXX")
 python=${PYTHON:?is not set, see above}
 libraries=$work/lib/arm64-v8a app=$work/assets/app
 mkdir -p "$work/classes" "$libraries" "$app/tools" "$app/extern/fzgx/tools/consolidate" "$app/lib/python3.14/lib-dynload"
-for name in fzgx loader; do "$strip" -o "$work/lib/arm64-v8a/lib$name.so" "$build/lib$name.so"; done
+for name in fzgx fzgx-europe fzgx-japan loader; do "$strip" -o "$work/lib/arm64-v8a/lib$name.so" "$build/lib$name.so"; done
 "$strip" -o "$libraries/libpython.so" "$build/python"
 "$strip" -o "$libraries/libpython3.14.so" "$python/lib/libpython3.14.so"
 cp "$build/initial_pipeline_cache.db" "$app/"

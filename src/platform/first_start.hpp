@@ -2,5 +2,5 @@
 #pragma once
 #include <string>
 std::string data_folder();                      // settings, saves and prepared files; ends with a /
-void find_game_files(int argc, char** argv);    // sets FZGX_DISC, or ends the program
+void find_game_files(int argc, char** argv);    // sets FZGX_DISC, or ends the program; a disc of another region goes on in that one's program
 void find_mods();                               // after it: sets FZGX_CHANGED_FILES, and FZGX_SAVES when records would not compare

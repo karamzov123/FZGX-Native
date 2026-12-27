@@ -28,7 +28,11 @@ const std::vector<settings::Id> kSettings[PAGES] = {
 #endif
      settings::SCALE, settings::EDGES, settings::ANISOTROPY, settings::FILTER, settings::TEXTURES},
     {settings::RATE, settings::VSYNC, settings::SHOW_FPS},
-    {settings::VOLUME, settings::UNLOCK, settings::MODS, settings::TOUCH},
+    {settings::VOLUME, settings::UNLOCK, settings::MODS,
+#ifdef __ANDROID__
+     settings::REGION,
+#endif
+     settings::TOUCH},
 };
 
 #ifdef __ANDROID__

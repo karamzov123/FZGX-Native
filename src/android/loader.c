@@ -6,6 +6,8 @@
 #include <jni.h>
 #include <link.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -26,11 +28,14 @@ static int find_end(struct dl_phdr_info *info, size_t size, void *result) {
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
     uintptr_t range[3], page = sysconf(_SC_PAGESIZE);
     void *place = host_map(0, ROOM), *game;
+    const char *program = getenv("FZGX_LIBRARY");       /* of which region: GameActivity.java */
+    char library[64];
+    snprintf(library, sizeof library, "lib%s.so", program ? program : "fzgx");
     jint (*start)(JavaVM *, void *);
     if (!place) FAIL("no room below 4 GB");
     mprotect(place, ROOM, PROT_NONE);
     android_dlextinfo how = {.flags = ANDROID_DLEXT_RESERVED_ADDRESS, .reserved_addr = place, .reserved_size = ROOM};
-    if (!(game = android_dlopen_ext("libfzgx.so", RTLD_NOW, &how))) FAIL("%s", dlerror());
+    if (!(game = android_dlopen_ext(library, RTLD_NOW, &how))) FAIL("%s", dlerror());
     range[0] = (uintptr_t)place, range[1] = range[0] + ROOM, range[2] = 0;
     if (dl_iterate_phdr(find_end, range)) {
         range[2] = (range[2] + page - 1) & -page;

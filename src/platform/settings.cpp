@@ -57,8 +57,11 @@ Setting s_all[COUNT] = {
     {"unlock", "Unlock all", 0, kSwitch, "Every cup, course, machine, part and Story chapter. Your save is not changed."},
     {"touch", "On-screen buttons", 0, {{"Automatic", TOUCH_AUTOMATIC}, {"Always", TOUCH_ON}, {"Never", TOUCH_OFF}},
         "Automatic: a touch shows them, a real controller hides them. A touch always shows the button for this menu."},
+    {"region", "Game version", 0, {{"USA", 0}, {"Europe", 1}, {"Japan", 2}},
+        "Counts from the next start on, which asks for your disc image if that version is not there yet."},
 };
 std::string s_file;             // empty: do not save
+bool s_region_known;            // the file or the player says which
 std::string s_pack;             // the folder of the texture pack
 // Online, what the game itself notices is the same for everybody.
 bool same_for_all(int which) { return online::on() && (which == SHAPE || which == UNLOCK); }
@@ -74,7 +77,7 @@ void set(const std::string& name, int wanted) {
   for (Setting& s : s_all)
     if (name == s.name)
       for (size_t i = 0; i < s.choices.size(); ++i)
-        if (s.choices[i].value == wanted) s.value = int(i);
+        if (s.choices[i].value == wanted) s.value = int(i), s_region_known |= &s == &s_all[REGION];
 }
 
 void read_pairs(const std::string& text) {
@@ -155,7 +158,7 @@ extern "C" int port_language() {
   return found;
 }
 
-void load(AuroraConfig& config) {
+void read() {
   if (!std::getenv("FZGX_HEADLESS")) {
     s_file = data_folder() + "settings.txt";
     if (FILE* f = std::fopen(s_file.c_str(), "r")) {
@@ -168,6 +171,15 @@ void load(AuroraConfig& config) {
     set("shape", SHAPE_4_3);
   }
   if (const char* text = std::getenv("FZGX_SET")) read_pairs(text), s_file.clear();
+}
+int region() { return s_region_known ? chosen(REGION) : -1; }
+void set_region(int which) {
+  if (region() == which) return;
+  set("region", which);
+  save();
+}
+
+void load(AuroraConfig& config) {
   config.vsync = value(VSYNC);
   config.maxTextureAnisotropy = value(ANISOTROPY);
   config.startFullscreen = value(FULLSCREEN);

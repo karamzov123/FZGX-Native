@@ -67,7 +67,7 @@ jobs:
           echo "$ANDROID_PYTHON_SHA256  python.tar.gz" | sha256sum -c
           mkdir /tmp/python && tar -xf python.tar.gz -C /tmp/python
       - run: cmake -B out -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DCMAKE_TOOLCHAIN_FILE=$ANDROID_HOME/ndk/$NDK/build/cmake/android.toolchain.cmake
-      - run: cmake --build out --target fzgx loader python
+      - run: for region in GFZE01 GFZP01 GFZJ01; do cmake -DFZGX_REGION=$region out && cmake --build out --target fzgx loader python || exit 1; done
       - run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then export RELEASE=${GITHUB_REF_NAME#v}; fi
           PYTHON=/tmp/python/prefix tools/package_android.sh out android-throwaway-key.apk
