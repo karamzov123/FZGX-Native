@@ -781,7 +781,7 @@ bool lobby() {
         say("Your internet provider shares your address with other homes, so friends cannot reach this PC. Let another one of you be the host. At home it works.");
         break;
       default:
-        say("Your router did not open the port by itself. For friends elsewhere, open UDP port " + port + " to this PC in the router, and give them your address. At home it works as it is.");
+        say("Your router did not open the port by itself. For friends elsewhere, open UDP port " + port + " to this PC in the router, and give them your address. At home it works as it is. A firewall on this PC has to let that port in too.");
       }
       say("Join code: " + s_code), say("Player 1: you");
       for (int i = 1; i < kPlayers; ++i)

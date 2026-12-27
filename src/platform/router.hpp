@@ -1,4 +1,5 @@
-// The host's router: by itself it lets nobody in from outside. Most open a port when a program at home asks (UPnP).
+// The host's router: by itself it lets nobody in from outside. Most open a port when a program at home asks,
+// in one of two ways: NAT-PMP, or UPnP.
 #pragma once
 #include <string>
 
