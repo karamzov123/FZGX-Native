@@ -26,7 +26,7 @@ cp "$root/README.md" "$root/LICENSE" "$out"/
 mkdir "$out/docs" && cp -r "$root/docs/pictures" "$out/docs/"
 cp "$root/data/initial_pipeline_cache.db" "$out"/
 cp "$root/extern/aurora/LICENSE" "$out/licenses/aurora.txt"
-cp "$root"/docs/licenses/{sdl3,nod,dawn,roboto}.txt "$out/licenses/"
+cp "$root"/docs/licenses/{sdl3,nod,dawn}.txt "$out/licenses/"
 for folder in "${DEPS:-$build/_deps}"/*-src; do
   name=$(basename "$folder" -src)
   for text in "$folder"/{LICENSE,LICENSE.txt,LICENSE.md,LICENSE.TXT,LICENSE-MIT,COPYING,LICENSE.MIT}; do

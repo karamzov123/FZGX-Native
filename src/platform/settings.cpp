@@ -114,7 +114,6 @@ controls::Row row(Id which) {
   const Setting& s = s_all[which];
   if (same_for_all(which)) return {s.title, which == SHAPE ? "16:9" : "On", "The same for everybody online.", true, true};
   controls::Row out{s.title, s.choices[s.value].text, s.help, true};
-  if (which == VOLUME) out.level = value(VOLUME) / 100.f;
   if (which == RATE && too_many()) out.help = "Your display shows " + std::to_string(s_display_rate) + " frames a second: more only cost speed.";
   return out;
 }

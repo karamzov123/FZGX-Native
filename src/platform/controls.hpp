@@ -8,7 +8,6 @@ struct Row {                            // of any page of the menu
   std::string title, text, help;
   bool choice = false;                  // left and right change it
   bool locked = false;                  // but not now
-  float level = -1;                     // 0 to 1: with a bar
   const char* heading = nullptr;        // above the row
 };
 int count();

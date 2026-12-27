@@ -12,14 +12,13 @@
 #include <vector>
 
 #include "../../extern/fzgx/include/game/sound_id.h"
-#include "menu_font.h"          // made by CMake: kFont, Roboto Medium
 
 extern "C" void port_menu_sound(u32 command);
 
 namespace menu {
 namespace {
 enum Page { PICTURE, SPEED, GAME, CONTROLS, ONLINE, PAGES };
-const char* const kNames[PAGES] = {"PICTURE", "SPEED", "GAME", "CONTROLS", "ONLINE"};
+const char* const kNames[PAGES] = {"Picture", "Speed", "Game", "Controls", "Online"};
 const std::vector<settings::Id> kSettings[PAGES] = {
     {settings::FULLSCREEN, settings::SHAPE, settings::SCALE, settings::EDGES, settings::ANISOTROPY, settings::FILTER, settings::TEXTURES},
     {settings::RATE, settings::VSYNC, settings::SHOW_FPS},
@@ -75,150 +74,53 @@ void press() {
   controls::press(i);
 }
 
-// ---- drawing: in units of 1/720 of the window's height, from the panel's corner ----
-constexpr float kWidth = 880, kHeight = 580, kTop = 124, kRow = 38, kList = 9 * kRow, kEdge = 28;
-constexpr ImU32 kWhite = IM_COL32(255, 255, 255, 255), kDim = IM_COL32(150, 170, 200, 255), kCyan = IM_COL32(90, 225, 255, 255),
-                kYellow = IM_COL32(255, 214, 70, 255), kNone = IM_COL32(0, 120, 190, 0);
-struct Canvas {
-  ImDrawList* list;
-  ImVec2 corner;
-  float unit;
-  ImVec2 at(float x, float y) const { return {corner.x + x * unit, corner.y + y * unit}; }
-  float width(const std::string& text, float size) const { return ImGui::GetFont()->CalcTextSizeA(size * unit, 1e6f, 0, text.c_str()).x / unit; }
-  // side: 0 starts at x, 0.5 is centered on it, 1 ends there; y is the middle
-  void text(float x, float y, float size, ImU32 color, const std::string& text, float side = 0) const {
-    list->AddText(ImGui::GetFont(), size * unit, at(x - width(text, size) * side, y - size / 2), color, text.c_str());
-  }
-  void slanted(float x, float y, float w, float h, ImU32 color) const {
-    const float lean = h * 0.35f;
-    list->AddQuadFilled(at(x + lean, y), at(x + w, y), at(x + w - lean, y + h), at(x, y + h), color);
-  }
-  void arrow(float x, float y, float way, ImU32 color) const {
-    const ImVec2 tip = at(x + 5 * way, y), up = at(x - 4 * way, y - 7), down = at(x - 4 * way, y + 7);
-    way > 0 ? list->AddTriangleFilled(up, tip, down, color) : list->AddTriangleFilled(tip, up, down, color);
-  }
-  bool clicked(const char* name, float x, float y, float w, float h) const {
-    ImGui::SetCursorScreenPos(at(x, y));
-    return ImGui::InvisibleButton(name, {w * unit, h * unit}) && !controls::busy();
-  }
-};
-
-// A button as it looks on the console's controller, or the key that stands for it. Returns the width.
-float button(const Canvas& c, float x, float y, u16 which) {
-  const std::string key = controls::key_for(which);
-  const char* const letter = which == PAD_BUTTON_A ? "A" : which == PAD_BUTTON_B ? "B" : which == PAD_TRIGGER_L ? "L" : "R";
-  if (key.empty() && (which == PAD_BUTTON_A || which == PAD_BUTTON_B)) {
-    c.list->AddCircleFilled(c.at(x + 12, y), 12 * c.unit, which == PAD_BUTTON_A ? IM_COL32(0, 160, 130, 255) : IM_COL32(205, 40, 50, 255), 32);
-    c.text(x + 12, y, 18, kWhite, letter, 0.5f);
-    return 24;
-  }
-  const std::string text = key.empty() ? letter : key;
-  const float w = std::max(26.f, c.width(text, 17) + 14);
-  c.list->AddRectFilled(c.at(x, y - 12), c.at(x + w, y + 12), IM_COL32(95, 108, 135, 255), 6 * c.unit);
-  c.text(x + w / 2, y, 17, kWhite, text, 0.5f);
-  return w;
+// ---- drawing ----
+// What to press: the button of the console's controller, or the key that stands for it.
+std::string name_of(u16 button, const char* letter) {
+  const std::string key = controls::key_for(button);
+  return key.empty() ? letter : key;
 }
 
-void draw_tabs(const Canvas& c) {
-  const float from = 78, each = (kWidth - 2 * from) / PAGES, y = 66, h = 36;
-  button(c, kEdge, y + h / 2, PAD_TRIGGER_L);
-  const std::string right = controls::key_for(PAD_TRIGGER_R);
-  button(c, kWidth - kEdge - std::max(26.f, right.empty() ? 0 : c.width(right, 17) + 14), y + h / 2, PAD_TRIGGER_R);
+void draw_tabs() {
+  const float each = ImGui::GetContentRegionAvail().x / PAGES;
+  ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, {0.5f, 0.5f});
   for (int i = 0; i < PAGES; ++i) {
-    const float x = from + each * i;
-    c.slanted(x, y, each - 2, h, i == s_page ? IM_COL32(0, 150, 200, 255) : IM_COL32(34, 52, 92, 255));
-    c.text(x + each / 2, y + h / 2, 19, i == s_page ? kWhite : kDim, kNames[i], 0.5f);
-    if (c.clicked(kNames[i], x, y, each, h) && i != s_page) turn_page(i);
+    if (i) ImGui::SameLine(ImGui::GetStyle().WindowPadding.x + each * i);
+    if (ImGui::Selectable(kNames[i], i == s_page, 0, {each - ImGui::GetStyle().ItemSpacing.x, 0}) && i != s_page && !controls::busy()) turn_page(i);
   }
+  ImGui::PopStyleVar();
 }
 
-void draw_value(const Canvas& c, const controls::Row& r, float y, bool chosen) {
-  const float right = kWidth - kEdge - 16, middle = right - 150;
-  const ImU32 color = r.locked ? kDim : chosen ? kYellow : kWhite;
-  if (!r.choice) return c.text(middle, y, 21, color, r.text, 0.5f);
-  if (chosen && !r.locked) c.arrow(right - 292, y, -1, kYellow), c.arrow(right - 8, y, 1, kYellow);
-  if (r.level < 0) return c.text(middle, y, 21, color, r.text, 0.5f);
-  const float from = middle - 118, to = middle + 62;
-  c.list->AddRectFilled(c.at(from, y - 5), c.at(to, y + 5), IM_COL32(10, 16, 34, 255), 5 * c.unit);
-  if (r.level > 0) c.list->AddRectFilled(c.at(from, y - 5), c.at(from + (to - from) * std::min(r.level, 1.f), y + 5), chosen ? kYellow : kCyan, 5 * c.unit);
-  c.text(middle + 124, y, 21, color, r.text, 1);
-}
-
-void draw_rows(const Canvas& c) {
-  static float scroll, bar;     // where the list and the highlight are: they glide to where they should be
-  static int last_page = -1;
+void draw_rows(float unit) {
+  static int last_page = -1, last_row = -1;
   int& chosen = s_rows[s_page];
   chosen = std::clamp(chosen, 0, count() - 1);
-  std::vector<controls::Row> rows;
-  std::vector<float> places;    // a heading takes a place too
-  float end = 0;
+  const bool moved = last_page != s_page || last_row != chosen;
+  last_page = s_page, last_row = chosen;
+  ImGui::BeginChild(kNames[s_page], {0, 13 * ImGui::GetTextLineHeightWithSpacing()});
+  const float right = ImGui::GetContentRegionMax().x - 8 * unit;
   for (int i = 0; i < count(); ++i) {
-    rows.push_back(row(i));
-    if (rows[i].heading) end += kRow;
-    places.push_back(end), end += kRow;
-  }
-  const float above = rows[chosen].heading ? kRow : 0;
-  static float wanted;
-  if (last_page != s_page) wanted = 0;
-  wanted = std::clamp(wanted, places[chosen] + kRow - kList, places[chosen] - above);
-  wanted = std::clamp(wanted, 0.f, std::max(0.f, end - kList));
-  const float part = last_page != s_page ? 1 : std::min(1.f, ImGui::GetIO().DeltaTime * 22);
-  scroll += (wanted - scroll) * part, bar += (places[chosen] - bar) * part;
-  last_page = s_page;
-
-  c.list->PushClipRect(c.at(0, kTop), c.at(kWidth, kTop + kList), true);
-  const float y = kTop - scroll;
-  c.list->AddRectFilledMultiColor(c.at(kEdge, y + bar + 1), c.at(kWidth - kEdge, y + bar + kRow - 1), IM_COL32(0, 130, 200, 235),
-      IM_COL32(0, 130, 200, 70), IM_COL32(0, 130, 200, 70), IM_COL32(0, 130, 200, 235));
-  c.list->AddRectFilled(c.at(kEdge, y + bar + 1), c.at(kEdge + 5, y + bar + kRow - 1), kYellow);
-  int click = -1, by = 0;
-  for (int i = 0; i < int(rows.size()); ++i) {
-    const float top = y + places[i], middle = top + kRow / 2;
-    if (rows[i].heading) {
-      c.text(kEdge + 4, middle - kRow + 3, 16, kCyan, rows[i].heading);
-      c.list->AddLine(c.at(kEdge + 4, middle - kRow + 15), c.at(kWidth - kEdge, middle - kRow + 15), IM_COL32(90, 225, 255, 70), c.unit);
-    }
-    if (top + kRow <= kTop || top >= kTop + kList) continue;
-    c.text(kEdge + 18, middle, 21, rows[i].locked ? kDim : kWhite, rows[i].title);
-    draw_value(c, rows[i], middle, i == chosen);
-    const float seen = std::max(top, kTop), left = std::min(top + kRow, kTop + kList) - seen;
-    if (c.clicked(("row" + std::to_string(i)).c_str(), kEdge, seen, kWidth - 2 * kEdge, left)) {
-      click = i;
-      by = ImGui::GetIO().MousePos.x < c.at(kWidth - kEdge - 166, 0).x && ImGui::GetIO().MousePos.x > c.at(kWidth - kEdge - 330, 0).x ? -1 : 1;
+    const controls::Row r = row(i);
+    if (r.heading) ImGui::SeparatorText(r.heading);
+    const bool clicked = ImGui::Selectable(("##" + std::to_string(i)).c_str(), i == chosen, ImGuiSelectableFlags_AllowOverlap);
+    if (moved && i == chosen) ImGui::SetScrollHereY(i ? 0.5f : 1);
+    const std::string text = r.choice && !r.locked ? "< " + r.text + " >" : r.text;
+    const float from = right - ImGui::CalcTextSize(text.c_str()).x;
+    const bool back = ImGui::GetIO().MousePos.x > ImGui::GetWindowPos().x + from - 8 * unit &&
+                      ImGui::GetIO().MousePos.x < ImGui::GetWindowPos().x + from + ImGui::CalcTextSize("< ").x;
+    if (r.locked) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::SameLine(8 * unit);
+    ImGui::TextUnformatted(r.title.c_str());
+    ImGui::SameLine(from);
+    ImGui::TextUnformatted(text.c_str());
+    if (r.locked) ImGui::PopStyleColor();
+    if (clicked && !controls::busy()) {
+      chosen = i;
+      r.choice ? turn(back ? -1 : 1) : press();
+      break;                    // the rows may be others now
     }
   }
-  c.list->PopClipRect();
-  if (end > kList) {            // how far down the list this is
-    const float size = kList * kList / end, from = kTop + (kList - size) * scroll / (end - kList);
-    c.list->AddRectFilled(c.at(kWidth - 16, kTop), c.at(kWidth - 11, kTop + kList), IM_COL32(34, 52, 92, 255), 3 * c.unit);
-    c.list->AddRectFilled(c.at(kWidth - 16, from), c.at(kWidth - 11, from + size), kCyan, 3 * c.unit);
-  }
-  const std::string help = rows[chosen].help;
-  if (click >= 0) chosen = click, rows[click].choice ? turn(by) : press();
-
-  const float line = kTop + kList + 12;
-  c.list->AddRectFilledMultiColor(c.at(kEdge, line), c.at(kWidth - kEdge, line + 2), kCyan, kNone, kNone, kCyan);
-  c.list->AddText(ImGui::GetFont(), 18 * c.unit, c.at(kEdge + 4, line + 12), IM_COL32(205, 220, 240, 255), help.c_str(), nullptr, (kWidth - 2 * kEdge - 8) * c.unit);
-}
-
-void draw_footer(const Canvas& c) {
-  const float y = kHeight - 26;
-  float x = kEdge + 4;
-  const auto hint = [&](const char* text) { c.text(x + 8, y, 17, kDim, text), x += c.width(text, 17) + 34; };
-  if (controls::waiting()) {
-    c.text(x, y, 17, kYellow, "Press the new button now. Esc, or waiting, keeps the old one.");
-    return;
-  }
-  const controls::Row r = row(s_rows[s_page]);
-  if (r.choice && !r.locked) {
-    c.arrow(x + 5, y, -1, kWhite), c.arrow(x + 21, y, 1, kWhite), x += 28;
-    hint("Change");
-  } else if (!r.choice) {
-    x += button(c, x, y, PAD_BUTTON_A);
-    hint("Choose");
-  }
-  x += button(c, x, y, PAD_BUTTON_B);
-  hint("Close");
+  ImGui::EndChild();
 }
 
 void draw_note(const char* name, ImVec2 place, ImVec2 side, const char* text) {
@@ -231,12 +133,10 @@ void draw_note(const char* name, ImVec2 place, ImVec2 side, const char* text) {
 }
 } // namespace
 
-void load_font(const AuroraWindowSize* size) {
+void load_font(const AuroraWindowSize*) {
   ImFontConfig font;
-  font.FontDataOwnedByAtlas = false;
-  const float lines = size && size->native_fb_height ? float(size->native_fb_height) : 720.f;
-  // Drawn smaller or larger when the window changes.
-  ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kFont), int(sizeof kFont), std::clamp(lines / 720.f, 1.f, 3.f) * 22.f, &font);
+  font.SizePixels = 26;         // drawn smaller or larger with the window
+  ImGui::GetIO().Fonts->AddFontDefault(&font);
 }
 void text_size(float pixels) { ImGui::GetIO().FontGlobalScale = pixels / ImGui::GetFont()->FontSize; }
 void show_hint() { s_hint_until = 1; }
@@ -303,19 +203,22 @@ void draw() {
   online::draw();
   if (!s_open) return;
 
-  const ImVec2 corner{(size.x - kWidth * unit) / 2, (size.y - kHeight * unit) / 2};
-  ImGui::SetNextWindowPos({0, 0});
-  ImGui::SetNextWindowSize(size);
+  ImGui::SetNextWindowPos({size.x / 2, size.y / 2}, 0, {0.5f, 0.5f});
+  ImGui::SetNextWindowSize({660 * unit, 0});
+  ImGui::SetNextWindowBgAlpha(0.92f);
   ImGui::SetNextWindowFocus();
-  ImGui::Begin("menu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav);
-  const Canvas c{ImGui::GetWindowDrawList(), corner, unit};
-  c.list->AddRectFilled({0, 0}, size, IM_COL32(0, 0, 0, 110));
-  c.list->AddRectFilledMultiColor(c.at(0, 0), c.at(kWidth, kHeight), IM_COL32(24, 40, 84, 245), IM_COL32(24, 40, 84, 245), IM_COL32(8, 13, 32, 245), IM_COL32(8, 13, 32, 245));
-  c.list->AddRect(c.at(0, 0), c.at(kWidth, kHeight), IM_COL32(125, 145, 175, 255), 0, 0, 3 * unit);
-  c.text(kEdge, 34, 30, kWhite, "SETTINGS");
-  draw_tabs(c);
-  draw_rows(c);
-  draw_footer(c);
+  ImGui::Begin("Settings", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav);
+  draw_tabs();
+  ImGui::Separator();
+  draw_rows(unit);
+  ImGui::Separator();
+  const float top = ImGui::GetCursorPosY();
+  ImGui::PushTextWrapPos();
+  ImGui::TextUnformatted(controls::waiting() ? "Press the new one now. Esc: keep the old one." : row(s_rows[s_page]).help.c_str());
+  ImGui::SetCursorPosY(top + 2 * ImGui::GetTextLineHeightWithSpacing());        // always room for two lines
+  ImGui::TextDisabled("%s, %s: page. Left, right: change. %s or Esc: close.", name_of(PAD_TRIGGER_L, "L").c_str(), name_of(PAD_TRIGGER_R, "R").c_str(),
+      name_of(PAD_BUTTON_B, "B").c_str());
+  ImGui::PopTextWrapPos();
   ImGui::End();
 }
 } // namespace menu

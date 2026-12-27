@@ -28,15 +28,15 @@ struct Line {
 using C = pad::Controls;
 const Line kLines[] = {
     {PLAYER, "Player", nullptr}, {DEVICE, "Plays with", nullptr},
-    {BUTTON, "A - accelerate", "BUTTONS", &C::a}, {BUTTON, "B - air brake", nullptr, &C::b}, {BUTTON, "X - side attack", nullptr, &C::x},
+    {BUTTON, "A - accelerate", "Buttons", &C::a}, {BUTTON, "B - air brake", nullptr, &C::b}, {BUTTON, "X - side attack", nullptr, &C::x},
     {BUTTON, "Y - boost", nullptr, &C::y}, {BUTTON, "Z - spin attack", nullptr, &C::z}, {BUTTON, "Start - pause", nullptr, &C::start},
     {TRIGGER, "L - slide left", nullptr, &C::l, &C::triggerL}, {TRIGGER, "R - slide right", nullptr, &C::r, &C::triggerR},
-    {BUTTON, "Up", "D-PAD", &C::up}, {BUTTON, "Down", nullptr, &C::down}, {BUTTON, "Left", nullptr, &C::left}, {BUTTON, "Right", nullptr, &C::right},
-    {STICK, "Up", "STICK", &C::leftY, nullptr, 1}, {STICK, "Down", nullptr, &C::leftY, nullptr, -1},
+    {BUTTON, "Up", "D-pad", &C::up}, {BUTTON, "Down", nullptr, &C::down}, {BUTTON, "Left", nullptr, &C::left}, {BUTTON, "Right", nullptr, &C::right},
+    {STICK, "Up", "Stick", &C::leftY, nullptr, 1}, {STICK, "Down", nullptr, &C::leftY, nullptr, -1},
     {STICK, "Left", nullptr, &C::leftX, nullptr, -1}, {STICK, "Right", nullptr, &C::leftX, nullptr, 1},
-    {STICK, "Up", "C STICK", &C::rightY, nullptr, 1}, {STICK, "Down", nullptr, &C::rightY, nullptr, -1},
+    {STICK, "Up", "C stick", &C::rightY, nullptr, 1}, {STICK, "Down", nullptr, &C::rightY, nullptr, -1},
     {STICK, "Left", nullptr, &C::rightX, nullptr, -1}, {STICK, "Right", nullptr, &C::rightX, nullptr, 1},
-    {DEAD_ZONE, "Dead zone of the sticks", "FEEL"}, {RUMBLE, "Rumble", nullptr}, {RESET, "Back to the first settings", "RESET"},
+    {DEAD_ZONE, "Dead zone of the sticks", "Feel"}, {RUMBLE, "Rumble", nullptr}, {RESET, "Back to the first settings", "Reset"},
 };
 int s_player;
 bool s_keyboard;
@@ -118,10 +118,11 @@ Row row(int i) {
   const auto all = lines();
   if (i < 0 || i >= int(all.size())) return {};
   const Line& line = *all[i];
-  Row out{line.title};
+  Row out;
+  out.title = line.title;
   out.heading = line.heading;
   out.choice = line.kind == PLAYER || line.kind == DEVICE || line.kind == DEAD_ZONE || line.kind == RUMBLE;
-  const auto percent = [&](float part) { out.text = std::to_string(std::lround(part * 100)) + "%", out.level = part; };
+  const auto percent = [&](float part) { out.text = std::to_string(std::lround(part * 100)) + "%"; };
   switch (line.kind) {
   case PLAYER: out.text = std::to_string(s_player + 1), out.help = "Whose buttons these are."; break;
   case DEVICE: {
