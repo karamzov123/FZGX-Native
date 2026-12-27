@@ -7,6 +7,8 @@
 #include "../../extern/fzgx/src/dol/adx/ax_rna.c"
 #include "minmax.h"
 
+int port_music_waited;      /* steps that music was held back, for FZGX_TRACE_SOUND */
+
 /* Whether the music that this voice belongs to has less in the ring than one step of the mixer takes. `voices` are the mixer's. */
 int port_music_waits(const AXPB *voices, u32 index) {
     int i, k;
@@ -28,7 +30,7 @@ int port_music_waits(const AXPB *voices, u32 index) {
             ready = (s32)(h->buffers[k]->interface->get_num_data(h->buffers[k], 1) >> 1) - played;
             if (ready <= step) dry = TRUE;
         }
-        if (mine) return dry;
+        if (mine) return port_music_waited += dry, dry;
     }
     return FALSE;
 }
