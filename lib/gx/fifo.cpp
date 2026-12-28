@@ -2,12 +2,14 @@
 
 #include "../thread.hpp"
 #include "command_processor.hpp"
+#include "gx.hpp"
 
 #include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <limits>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 #include <tracy/Tracy.hpp>
@@ -40,6 +42,31 @@ std::atomic<DrawDoneCallback> sDrawDoneCallback{nullptr};
 bool sRecording = false;
 std::vector<uint8_t> sRecorded;
 uint64_t sRecordedFrom = 0;
+GXState sRecordedState; // before the first recorded command
+
+// The recorded commands only set what differs from the frame before, so they need the state that they were written for.
+// Textures stay as they are: the game may have freed one since then.
+void restore_recorded_state() {
+  GXState now = std::move(g_gxState);
+  g_gxState = sRecordedState;
+  g_gxState.loadedTextures = now.loadedTextures;
+  g_gxState.loadedTluts = now.loadedTluts;
+  g_gxState.copyTextures = std::move(now.copyTextures);
+  g_gxState.textures = std::move(now.textures);
+  for (size_t reg = 0x80; reg <= 0xBB; ++reg) { // the registers of the textures
+    g_gxState.bpRegCache[reg] = now.bpRegCache[reg];
+    g_gxState.bpRegValid[reg] = now.bpRegValid[reg];
+  }
+  for (auto& array : g_gxState.arrays) {
+    array.cachedRange = {};
+  }
+  g_gxState.viewportPolicy = now.viewportPolicy;
+  g_gxState.drawsBlocking = now.drawsBlocking;
+  g_gxState.dirty = DirtyAll;
+  g_gxState.clearVtxSizeCache();
+  set_logical_viewport(sRecordedState.logicalViewport);
+  set_logical_scissor(sRecordedState.logicalScissor);
+}
 
 void dispatch_draw_done() noexcept {
   if (const auto callback = sDrawDoneCallback.load(std::memory_order_acquire); callback != nullptr) {
@@ -277,9 +304,17 @@ void drain() {
 }
 
 void set_recording(bool on) {
+  drain(); // what came before belongs to neither the recording nor the state after its start
   sRecording = on;
   sRecorded.clear();
   sRecordedFrom = position();
+  if (on) {
+    auto copies = std::move(g_gxState.copyTextures); // these and the bindings would only be kept alive
+    g_gxState.copyTextures.clear();
+    sRecordedState = g_gxState;
+    sRecordedState.textures = {};
+    g_gxState.copyTextures = std::move(copies);
+  }
 }
 
 uint64_t position() noexcept { return sStreamBase + detail::sBufferSize; }
@@ -307,6 +342,7 @@ void patch_recorded_f32(uint64_t position, const float* values, uint32_t count) 
 }
 
 void replay_recorded() {
+  restore_recorded_state();
   for (uint32_t at = 0; at < sRecorded.size();) { // a finished draw was reported the first time
     at += process(sRecorded.data() + at, static_cast<uint32_t>(sRecorded.size()) - at).bytesProcessed;
   }

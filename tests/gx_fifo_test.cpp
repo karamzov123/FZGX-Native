@@ -3928,3 +3928,22 @@ TEST_F(GXFifoTest, Composite_TevSetup) {
   EXPECT_EQ(g_gxState.tevStages[0].colorPass.d, GX_CC_TEXC);
   EXPECT_EQ(g_gxState.tevStages[0].alphaPass.d, GX_CA_TEXA);
 }
+
+// ============================================================================
+// Recorded frames
+// ============================================================================
+
+TEST_F(GXFifoTest, Replay_StartsFromTheStateBeforeTheRecording) {
+  aurora::gx::fifo::init();
+  aurora::gx::fifo::drain();
+  g_gxState.numTexGens = 2;
+  g_gxState.loadedTextures[0].texObjId = 1;
+  aurora::gx::fifo::set_recording(true);
+  g_gxState.numTexGens = 1;
+  g_gxState.loadedTextures[0].texObjId = 2; // but textures stay: an old one may be gone
+
+  aurora::gx::fifo::replay_recorded();
+  EXPECT_EQ(g_gxState.numTexGens, 2u);
+  EXPECT_EQ(g_gxState.loadedTextures[0].texObjId, 2u);
+  aurora::gx::fifo::set_recording(false);
+}
