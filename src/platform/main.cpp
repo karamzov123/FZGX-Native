@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+extern "C" void port_take_memory();
 extern "C" void port_prepare_shaders();
 extern "C" void port_start_frames();
 extern "C" void port_run_game();
@@ -84,6 +85,7 @@ int main(int argc, char** argv) {
     config.surface.height = 480;
     config.surface.scale = 1;
   }
+  port_take_memory();
   aurora_initialize(argc, argv, &config);
   // exit() would wait forever for threads that still run. Xlib calls it, on whichever thread, when the display goes away.
   std::atexit([] { std::_Exit(1); });
