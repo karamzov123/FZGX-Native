@@ -91,16 +91,26 @@ If the game is not smooth, choose a lower resolution and turn antialiasing off.
 
 ## Files and saves
 
-Everything is in `Android/data/org.fzgxnative.game/files`, which a PC sees over USB:
+Your saves are in `Android/media/org.fzgxnative.game`. Apps that sync or back up files, such as Syncthing, can use this folder, and a PC sees it over USB:
 
 | | |
 |---|---|
 | `card_a` | The memory card: one `.gci` file per save, as on the PC and in Dolphin's GCI folders |
+
+Close the game before you sync or replace a save: it keeps the card in memory, and writes the whole file when it saves.
+
+The rest is in `Android/data/org.fzgxnative.game/files`, which a PC sees over USB too:
+
+| | |
+|---|---|
 | `disc`, `disc-europe`, `disc-japan` | The game's prepared files, of each region that you chose |
 | `settings.txt` | The settings |
 | `log.txt` | What to add to a report |
 
-Removing the app also removes this folder: copy `card_a` first.
+Up to version 0.2.2 the saves were there too. The first start of a newer version copies them, and leaves the old `card_a` as it was. The game does
+not use that one any more.
+
+Removing the app also removes both folders: copy `card_a` first.
 
 ## Build it yourself
 

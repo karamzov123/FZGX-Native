@@ -1,7 +1,8 @@
 #pragma once
 #include <string>
 namespace android {
-std::string folder();           // for the game's files, saves and settings; ends with /
+std::string folder();           // for the game's files and settings; ends with /
+std::string media_folder();     // for the saves: other apps can reach it, and it needs no permission. Empty when there is none
 void write_log();               // what a terminal shows on a PC goes to log.txt in that folder
 std::string resources();        // the folder with what came with the app (GameActivity.unpack)
 void show_work(const char* text);       // over everything, while nothing is drawn; NULL ends it
