@@ -129,6 +129,7 @@ folder as they are all ran in test races, menus or story chapters with v0.2.2. I
 
 | Controls | |
 |---|---|
+| Control scheme | Presets for controllers and handhelds (`Default`, `Retroid Pocket Duo+`, `Retroid Pocket Duo+ (Alt)` — PRs for other devices welcome) |
 | Buttons | New buttons or keys for each player |
 | Feel | Dead zone of the sticks, strength of the rumble |
 

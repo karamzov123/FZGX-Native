@@ -16,7 +16,35 @@ using aurora::binding::Binding;
 using aurora::binding::ControlId;
 using aurora::binding::PhysicalInput;
 
-enum Kind { PLAYER, DEVICE, BUTTON, TRIGGER, STICK, DEAD_ZONE, RUMBLE, RESET };
+enum Kind { PLAYER, DEVICE, PRESET, BUTTON, TRIGGER, STICK, DEAD_ZONE, RUMBLE, RESET };
+struct Preset {
+  const char* name;
+  const char* help;
+  bool is_default = false;   // true = Aurora's built-in defaults (no overrides)
+  SDL_GamepadButton a = SDL_GAMEPAD_BUTTON_INVALID;
+  SDL_GamepadButton b = SDL_GAMEPAD_BUTTON_INVALID;
+  SDL_GamepadButton x = SDL_GAMEPAD_BUTTON_INVALID;
+  SDL_GamepadButton y = SDL_GAMEPAD_BUTTON_INVALID;
+  SDL_GamepadButton start = SDL_GAMEPAD_BUTTON_INVALID;
+  SDL_GamepadButton z_button = SDL_GAMEPAD_BUTTON_INVALID;   // invalid = z_axis
+  SDL_GamepadAxis z_axis = SDL_GAMEPAD_AXIS_INVALID;
+  SDL_GamepadButton l_button = SDL_GAMEPAD_BUTTON_INVALID;   // invalid = left analog trigger (L2)
+  SDL_GamepadButton r_button = SDL_GAMEPAD_BUTTON_INVALID;   // invalid = right analog trigger (R2)
+};
+// Controller and handheld presets (add new entries after Default; PRs welcome).
+const Preset kPresets[] = {
+    {"Default", "Aurora's built-in default bindings for this controller.", true},
+    {"Retroid Pocket Duo+", "Nintendo face layout (A/East = go, B/South = brake, X/North = boost, Y/West = side attack, L1/R1 = slide L/R, R2 = Z).",
+     false, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_NORTH,
+     SDL_GAMEPAD_BUTTON_START, SDL_GAMEPAD_BUTTON_INVALID, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,
+     SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
+    {"Retroid Pocket Duo+ (Alt)", "Xbox face layout (South = go, East = brake, West = boost, North = side attack, L2/R2 = slide L/R, R1 = Z).",
+     false, SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_NORTH, SDL_GAMEPAD_BUTTON_WEST,
+     SDL_GAMEPAD_BUTTON_START, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_GAMEPAD_AXIS_INVALID,
+     SDL_GAMEPAD_BUTTON_INVALID, SDL_GAMEPAD_BUTTON_INVALID},
+};
+constexpr int kPresetCount = int(sizeof(kPresets) / sizeof(kPresets[0]));
+
 struct Line {
   Kind kind;
   const char* title;
@@ -27,7 +55,7 @@ struct Line {
 };
 using C = pad::Controls;
 const Line kLines[] = {
-    {PLAYER, "Player", nullptr}, {DEVICE, "Plays with", nullptr},
+    {PLAYER, "Player", nullptr}, {DEVICE, "Plays with", nullptr}, {PRESET, "Control scheme", nullptr},
     {BUTTON, "A - accelerate", "Buttons", &C::a}, {BUTTON, "B - air brake", nullptr, &C::b}, {BUTTON, "X - side attack", nullptr, &C::x},
     {BUTTON, "Y - boost", nullptr, &C::y}, {BUTTON, "Z - spin attack", nullptr, &C::z}, {BUTTON, "Start - pause", nullptr, &C::start},
     {TRIGGER, "L - slide left", nullptr, &C::l, &C::triggerL}, {TRIGGER, "R - slide right", nullptr, &C::r, &C::triggerR},
@@ -50,15 +78,74 @@ bool keyboard() { return s_player == 0 && (s_keyboard || !source()); }
 bool nobody() { return !keyboard() && !source(); }
 pad::ProfileTarget target() { return keyboard() ? pad::ProfileTarget::keyboard(s_player) : pad::ProfileTarget::controller(source()); }
 
-// The sticks of a controller stay as they are; a keyboard has no dead zone and no rumble.
+// The sticks of a controller stay as they are; a keyboard has no presets, dead zone or rumble.
 std::vector<const Line*> lines() {
   std::vector<const Line*> out;
   for (const Line& line : kLines) {
     if (nobody() && line.kind > DEVICE) continue;
-    if (line.kind == STICK ? !keyboard() : (line.kind == DEAD_ZONE || line.kind == RUMBLE) && keyboard()) continue;
+    if (line.kind == STICK ? !keyboard() : (line.kind == PRESET || line.kind == DEAD_ZONE || line.kind == RUMBLE) && keyboard()) continue;
     out.push_back(&line);
   }
   return out;
+}
+
+PhysicalInput gamepad_button(SDL_GamepadButton button) {
+  return PhysicalInput{.source = source(), .control = PhysicalInput::GamepadButton{button}};
+}
+PhysicalInput gamepad_trigger(SDL_GamepadAxis axis) {
+  return PhysicalInput{.source = source(), .control = PhysicalInput::GamepadAxis{axis, PhysicalInput::GamepadAxis::Direction::Positive}};
+}
+
+bool has_single_input(ControlId C::*member, const PhysicalInput& expected) {
+  const auto list = pad::bindings_for_control(target(), pad::controls().*member);
+  return list.size() == 1 && aurora::binding::same_input(list.front().input, expected);
+}
+
+int matching_preset() {
+  const pad::Profile* const prof = pad::profile(target());
+  if (!prof || prof->bindings.empty()) return 0;
+  for (int i = 1; i < kPresetCount; ++i) {
+    const Preset& p = kPresets[i];
+    const PhysicalInput z_in = p.z_button != SDL_GAMEPAD_BUTTON_INVALID ? gamepad_button(p.z_button) : gamepad_trigger(p.z_axis);
+    const PhysicalInput l_in = p.l_button != SDL_GAMEPAD_BUTTON_INVALID ? gamepad_button(p.l_button) : gamepad_trigger(SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
+    const PhysicalInput r_in = p.r_button != SDL_GAMEPAD_BUTTON_INVALID ? gamepad_button(p.r_button) : gamepad_trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+    if (has_single_input(&C::a, gamepad_button(p.a)) && has_single_input(&C::b, gamepad_button(p.b)) &&
+        has_single_input(&C::x, gamepad_button(p.x)) && has_single_input(&C::y, gamepad_button(p.y)) &&
+        has_single_input(&C::z, z_in) && has_single_input(&C::start, gamepad_button(p.start)) &&
+        has_single_input(&C::triggerL, l_in) && has_single_input(&C::triggerR, r_in)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+void apply_preset(const Preset& p) {
+  const pad::ProfileSettings saved = pad::profile(target())->settings;
+  pad::reset_to_defaults(target());
+  pad::set_settings(target(), saved);
+  if (p.is_default) {
+    pad::save_profiles();
+    return;
+  }
+  const auto set_input = [&](ControlId C::*member, const PhysicalInput& in, float threshold = 0.5f) {
+    const ControlId control = pad::controls().*member;
+    pad::set_binding(target(), control, {Binding{.input = in, .target = control, .scale = 1.f, .threshold = threshold}});
+  };
+  const auto set_trig = [&](ControlId C::*digital, ControlId C::*analog, SDL_GamepadButton btn, SDL_GamepadAxis axis) {
+    const bool is_axis = btn == SDL_GAMEPAD_BUTTON_INVALID;
+    const PhysicalInput in = is_axis ? gamepad_trigger(axis) : gamepad_button(btn);
+    set_input(digital, in, is_axis ? 0.9f : 0.5f);
+    set_input(analog, in, 0.5f);
+  };
+  set_input(&C::a, gamepad_button(p.a));
+  set_input(&C::b, gamepad_button(p.b));
+  set_input(&C::x, gamepad_button(p.x));
+  set_input(&C::y, gamepad_button(p.y));
+  set_input(&C::z, p.z_button != SDL_GAMEPAD_BUTTON_INVALID ? gamepad_button(p.z_button) : gamepad_trigger(p.z_axis));
+  set_input(&C::start, gamepad_button(p.start));
+  set_trig(&C::l, &C::triggerL, p.l_button, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
+  set_trig(&C::r, &C::triggerR, p.r_button, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+  pad::save_profiles();
 }
 
 std::string label(const Line& line) {
@@ -121,7 +208,7 @@ Row row(int i) {
   Row out;
   out.title = line.title;
   out.heading = line.heading;
-  out.choice = line.kind == PLAYER || line.kind == DEVICE || line.kind == DEAD_ZONE || line.kind == RUMBLE;
+  out.choice = line.kind == PLAYER || line.kind == DEVICE || line.kind == PRESET || line.kind == DEAD_ZONE || line.kind == RUMBLE;
   const auto percent = [&](float part) { out.text = std::to_string(std::lround(part * 100)) + "%"; };
   switch (line.kind) {
   case PLAYER: out.text = std::to_string(s_player + 1), out.help = "Whose buttons these are."; break;
@@ -131,6 +218,12 @@ Row row(int i) {
     if (out.text.size() > 26) out.text = out.text.substr(0, 25) + "...";
     out.locked = s_player != 0 || !source();
     out.help = nobody() ? "Connect a controller, and it is this player's." : s_player == 0 ? "Player 1 can use the keyboard as well." : "";
+    break;
+  }
+  case PRESET: {
+    const int idx = matching_preset();
+    out.text = idx >= 0 ? kPresets[idx].name : "Custom";
+    out.help = idx >= 0 ? kPresets[idx].help : "Custom bindings. Choose left or right to apply a preset.";
     break;
   }
   case DEAD_ZONE: percent(pad::profile(target())->settings.leftStickDeadZone), out.help = "Larger, if a machine steers by itself."; break;
@@ -157,6 +250,12 @@ bool change(int i, int by) {
   const Kind kind = all[i]->kind;
   if (kind == PLAYER) return s_player = (s_player + by + 4) % 4, true;
   if (kind == DEVICE && s_player == 0 && source()) return s_keyboard = !s_keyboard, true;
+  if (kind == PRESET) {
+    const int cur = matching_preset();
+    const int next = cur < 0 ? (by > 0 ? 0 : kPresetCount - 1) : (cur + by + kPresetCount) % kPresetCount;
+    apply_preset(kPresets[next]);
+    return true;
+  }
   if (kind != DEAD_ZONE && kind != RUMBLE) return false;
   pad::ProfileSettings s = pad::profile(target())->settings;
   if (kind == DEAD_ZONE) {
