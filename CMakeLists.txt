@@ -194,7 +194,7 @@ endforeach()
 
 set_source_files_properties(src/platform/smooth.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/extern/aurora/lib)
 if(ANDROID)
-  add_library(fzgx SHARED src/android/android.cpp)
+  add_library(fzgx SHARED src/android/android.cpp src/android/saves.cpp)
   add_library(loader SHARED src/android/loader.c src/platform/host_linux.c)
   target_link_libraries(loader PRIVATE dl log)
   add_executable(python src/android/python.c)

@@ -88,6 +88,12 @@ public class GameActivity extends SDLActivity {
         }
     }
 
+    // Called by the game: Android/media/org.fzgxnative.game. Unlike Android/data, apps that sync or back up files may read and write it.
+    @SuppressWarnings("deprecation") public String mediaFolder() {
+        final File[] folders = getExternalMediaDirs();
+        return folders.length > 0 && folders[0] != null ? folders[0].getPath() : null;
+    }
+
     // Called by the game: a text over everything while files are prepared, or null when that is done.
     private TextView work;
     public void showWork(String text) {

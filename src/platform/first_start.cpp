@@ -5,6 +5,7 @@
 #include "settings.hpp"
 #ifdef __ANDROID__
 #include "../android/android.hpp"
+#include "../android/saves.hpp"
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -77,6 +78,20 @@ std::string data_folder() {
 #endif
 }
 
+// Where card_a and card_b are. On Android another folder than the rest, so that other apps can back them up and sync them.
+static fs::path save_folder() {
+#ifdef __ANDROID__
+  static const fs::path place = [] {
+    const fs::path old = data_folder(), now = android::media_folder();
+    if (now.empty() && android::saves_moved(old)) give_up("Your saves cannot be reached. Start the device again, and then the app.");
+    return !now.empty() && (android::saves_moved(old) || android::move_saves(old, now)) ? now : old;
+  }();
+  return place;
+#else
+  return data_folder();
+#endif
+}
+
 namespace {
 
 // Records and ghosts of a changed course or machine say nothing about the real ones.
@@ -113,11 +128,11 @@ void find_mods() {
   }
   set_variable("FZGX_CHANGED_FILES", ready.string());
   if (!changes_records(ready) || s_own_saves) return;
-  const fs::path saves = home / "mods-saves";
+  const fs::path cards = save_folder(), saves = cards / "mods-saves";
   if (!fs::exists(saves, none)) {
     fs::create_directories(saves, none);
     for (const char* card : {"card_a", "card_b"})
-      if (fs::is_directory(home / card, none)) fs::copy(home / card, saves / card, fs::copy_options::recursive, none);
+      if (fs::is_directory(cards / card, none)) fs::copy(cards / card, saves / card, fs::copy_options::recursive, none);
   }
   set_variable("FZGX_SAVES", saves.string());
 }
@@ -152,7 +167,6 @@ static const Region* wanted_region() {
 }
 
 static void prepare_files(int argc, char** argv) {
-  const fs::path home = data_folder();
   s_own_saves = std::getenv("FZGX_SAVES") || std::getenv("FZGX_HEADLESS");
   const char* named = std::getenv("FZGX_DISC");
   // A folder that is named, as tests do, belongs to this program unless an image says something else.
@@ -187,9 +201,7 @@ static void prepare_files(int argc, char** argv) {
 #endif
   set_variable("FZGX_DISC", folder.string());
 #if defined(_WIN32) || defined(__ANDROID__)
-  if (!std::getenv("FZGX_SAVES")) set_variable("FZGX_SAVES", home.string());
-#else
-  (void)home;
+  if (!std::getenv("FZGX_SAVES")) set_variable("FZGX_SAVES", save_folder().string());
 #endif
 }
 

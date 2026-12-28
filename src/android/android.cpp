@@ -14,6 +14,23 @@ std::string folder() {
   return std::string(outside ? outside : SDL_GetAndroidInternalStoragePath()) + "/";
 }
 
+std::string media_folder() {
+  auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+  auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+  const jclass kind = env->GetObjectClass(activity);
+  auto path = static_cast<jstring>(env->CallObjectMethod(activity, env->GetMethodID(kind, "mediaFolder", "()Ljava/lang/String;")));
+  std::string out;
+  if (path) {
+    const char* const text = env->GetStringUTFChars(path, nullptr);
+    out = text;
+    env->ReleaseStringUTFChars(path, text);
+    env->DeleteLocalRef(path);
+  }
+  env->DeleteLocalRef(kind);
+  env->DeleteLocalRef(activity);
+  return out;
+}
+
 void write_log() {
   const std::string file = folder() + "log.txt";
   if (std::freopen(file.c_str(), "w", stderr)) dup2(fileno(stderr), STDOUT_FILENO);
