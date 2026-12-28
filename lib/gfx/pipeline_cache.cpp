@@ -5,6 +5,7 @@
 #include "resources.hpp"
 #include "hash.hpp"
 #include "../gx/pipeline.hpp"
+#include "../gx/shader_info.hpp"
 #include "../io.hpp"
 #ifdef AURORA_ENABLE_RMLUI
 #include "../rmlui/pipeline.hpp"
@@ -1031,6 +1032,12 @@ static size_t load_pipeline_cache_entries(ShaderType type, uint32_t configVersio
     }
     if constexpr (std::is_same_v<PipelineConfig, gx::PipelineConfig>) {
       gx::simplify_pipeline_config(config);
+      const auto info = gx::build_shader_info(config.shaderConfig);
+      if (!gx::is_shader_config_valid(config.shaderConfig, info)) {
+        Log.warn("Skipping invalid cached GX pipeline config");
+        simplified = true;
+        continue;
+      }
       simplified = simplified || std::memcmp(&config, configBlob, sizeof(config)) != 0;
     }
 

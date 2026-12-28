@@ -432,6 +432,26 @@ static std::string describe_texturing(const ShaderConfig& config, u32 numTexGens
   return out;
 }
 
+bool is_shader_config_valid(const ShaderConfig& config, const ShaderInfo& info) noexcept {
+  for (u32 i = 0; i < info.sampledTexCoords.size(); ++i) {
+    if (!info.sampledTexCoords.test(i)) {
+      continue;
+    }
+    const auto& tcg = config.tcgs[i];
+    if (tcg.type >= GX_TG_BUMP0 && tcg.type <= GX_TG_BUMP7) {
+      continue;
+    }
+    const bool validSrc = (tcg.src >= GX_TG_TEX0 && tcg.src <= GX_TG_TEX7) ||
+                          (tcg.src >= GX_TG_TEXCOORD0 && tcg.src <= GX_TG_TEXCOORD6) || tcg.src == GX_TG_POS ||
+                          tcg.src == GX_TG_NRM || tcg.src == GX_TG_COLOR0 || tcg.src == GX_TG_COLOR1 ||
+                          tcg.src == GX_TG_BINRM || tcg.src == GX_TG_TANGENT;
+    if (!validSrc) {
+      return false;
+    }
+  }
+  return true;
+}
+
 void validate_shader_config(const ShaderConfig& config, const ShaderInfo& info, u32 numTexGens) noexcept {
   for (u32 i = 0; i < info.sampledTexCoords.size(); ++i) {
     if (!info.sampledTexCoords.test(i)) {
