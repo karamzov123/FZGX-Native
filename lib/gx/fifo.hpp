@@ -113,7 +113,7 @@ void set_recording(bool on);
 uint64_t position() noexcept;
 bool patch_f32(uint64_t position, const float* values, uint32_t count) noexcept; // false: already processed
 void patch_recorded_f32(uint64_t position, const float* values, uint32_t count) noexcept;
-void replay_recorded();
+void replay_recorded(); // from the state at the start of the recording
 
 // Internal buffer inspection
 const uint8_t* get_buffer_data();
