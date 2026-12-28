@@ -161,6 +161,12 @@ A folder `card_b` next to it is a card in slot B. `FZGX_SAVES` names another pla
 Much of this port, and of the decompilation it is built on, was written with AI coding assistants under human direction and testing; the commit
 history marks those commits. The game's own code is not rewritten: it is the decompiled source, which rebuilds the retail game byte for byte.
 
+### Thanks
+
+- [@Thaolia](https://github.com/Thaolia) ([FZeroGX-nx](https://github.com/Thaolia/FZeroGX-nx), Nintendo Switch port) for host-determinism and safety fixes (`heap.c` zeroing, `avline.c` bounds clamping/zeroing, and bug report template inspiration).
+- [@TheMrIron2](https://github.com/TheMrIron2) ([fzgx-ps3](https://github.com/TheMrIron2/fzgx-ps3), PlayStation 3 port) for the `ADXT_Stop` music-after-movie race fix, true-aspect menu machines, and first-logo timing fix.
+- [@nkhoit](https://github.com/nkhoit) for Android system-bar hiding, `Android/media` save migration, Windows low-4 GB memory reservation, and high-FPS frame-replay GX state fixes.
+
 ## Build it yourself
 
 Needs a C and C++ compiler, CMake 3.25, Ninja and Python 3. `tools/package.sh` makes the download with `make-fzero-gx` (target `maker`) from it.

@@ -1,0 +1,54 @@
+name: Bug report
+description: Report a crash, visual glitch, audio issue, or online problem in FZGX-Native
+title: ""
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Before starting the game again, copy your `log.txt` (on Android: `Android/data/org.fzgxnative.game/files/log.txt`) or terminal output—each start overwrites it.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - Linux
+        - Android
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: e.g. v0.2.3
+    validations:
+      required: true
+  - type: dropdown
+    id: region
+    attributes:
+      label: Game region
+      options:
+        - USA (GFZE01)
+        - Europe (GFZP01)
+        - Japan (GFZJ01)
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Hardware / OS
+      placeholder: e.g. Windows 11 + RTX 4060, Retroid Pocket Duo+ (Android 16)
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened and how to reproduce it
+      description: Mode, course, settings (frame rate, resolution, antialiasing, mods/texture packs), and steps to trigger it.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log output
+      description: Paste `log.txt` or terminal output here (or drag and drop the file).
+      render: text
