@@ -27,6 +27,7 @@ extern "C" void port_prepare_shaders();
 extern "C" void port_start_frames();
 extern "C" void port_run_game();
 extern "C" void port_quit();
+extern "C" void mode_ax_request(int on);
 
 static void log_line(AuroraLogLevel level, const char* module, const char* text, unsigned) {
   if (level >= LOG_WARNING) std::fprintf(stderr, "%s: %s\n", module, text);
@@ -96,6 +97,7 @@ int main(int argc, char** argv) {
     if (!online::lobby()) online::restart(false);
     settings::apply();
   }
+  if (std::getenv("FZGX_AX")) mode_ax_request(1);
   port_start_frames();
   port_run_game();
   aurora_shutdown();

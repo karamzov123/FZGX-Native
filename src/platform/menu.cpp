@@ -15,6 +15,8 @@
 #include "../../extern/fzgx/include/game/sound_id.h"
 
 extern "C" void port_menu_sound(u32 command);
+extern "C" int mode_ax_ready();
+extern "C" void mode_ax_request(int on);
 
 namespace menu {
 namespace {
@@ -51,10 +53,18 @@ void play(u32 sound) { if (!online::on()) port_menu_sound(sound); }
 
 int count() {
   if (s_page == CONTROLS) return controls::count();
+  if (s_page == GAME) return int(kSettings[GAME].size()) + 1;
   return s_page == ONLINE ? 1 : int(kSettings[s_page].size());
 }
 controls::Row row(int i) {
   if (s_page == CONTROLS) return controls::row(i);
+  if (s_page == GAME && i == int(kSettings[GAME].size())) {
+    const bool ready = !online::on() && mode_ax_ready() != 0;
+    return controls::Row{"Play F-Zero AX", "",
+                         ready ? "Start the arcade F-Zero AX mode. Unlocked courses, machines and parts carry over to your GX save."
+                               : "Start F-Zero AX from the title screen or main menu (offline only).",
+                         false, !ready};
+  }
   if (s_page == ONLINE)
     return online::on() ? controls::Row{"Leave the online game", "", "The game starts again, offline."}
                         : controls::Row{"Play online", "", "VS Battle with one to three friends. The game starts again: save first."};
@@ -62,6 +72,7 @@ controls::Row row(int i) {
 }
 bool change(int i, int by) {
   if (s_page == CONTROLS) return controls::change(i, by);
+  if (s_page == GAME && i == int(kSettings[GAME].size())) return false;
   return s_page != ONLINE && settings::step(kSettings[s_page][i], by);
 }
 
@@ -85,6 +96,13 @@ void turn(int by) { if (change(s_rows[s_page], by)) play(SE_MENU_MOVE); }
 void press() {
   const int i = s_rows[s_page];
   if (s_page == ONLINE) settings::save(), online::restart(!online::on());
+  if (s_page == GAME && i == int(kSettings[GAME].size())) {
+    if (!online::on() && mode_ax_ready() != 0) {
+      mode_ax_request(1);
+      open(false);
+    }
+    return;
+  }
   if (row(i).choice) return turn(1);
   play(SE_MENU_DECIDE);
   controls::press(i);

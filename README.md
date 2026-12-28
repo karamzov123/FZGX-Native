@@ -29,6 +29,7 @@ This is the real game, compiled for your PC or Android device from its [complete
 - Online VS Battle with friends, two to four players, each with a full screen
 - Rebindable controls for each player, with rumble
 - Optional unlock of all content, without changing your save
+- Playable F-Zero AX arcade mode, with unlocks carrying over to your GX save
 - Saves in the console's own format
 - USA, European and Japanese versions
 - On-screen buttons on Android
@@ -124,6 +125,7 @@ folder as they are all ran in test races, menus or story chapters with v0.2.2. I
 | Unlock all | Every cup, course, machine, part, tune and Story chapter can be chosen. The save is not changed |
 | Mods | Uses the folders in `mods` (see [Mods and custom tracks](#mods-and-custom-tracks)), from the next start on |
 | On-screen buttons | For touch screens. Automatic: a touch shows them, a button of a real controller hides them. The one with three lines opens the settings |
+| Play F-Zero AX | Starts the arcade F-Zero AX mode from the title screen or main menu (offline). Unlocked courses, machines and parts carry over to your GX save |
 
 | Controls | |
 |---|---|
@@ -164,7 +166,7 @@ history marks those commits. The game's own code is not rewritten: it is the dec
 ### Thanks
 
 - [@Thaolia](https://github.com/Thaolia) ([FZeroGX-nx](https://github.com/Thaolia/FZeroGX-nx), Nintendo Switch port) for host-determinism and safety fixes (`heap.c` zeroing, `avline.c` bounds clamping/zeroing, and bug report template inspiration).
-- [@TheMrIron2](https://github.com/TheMrIron2) ([fzgx-ps3](https://github.com/TheMrIron2/fzgx-ps3), PlayStation 3 port) for the `ADXT_Stop` music-after-movie race fix, true-aspect menu machines, and first-logo timing fix.
+- [@TheMrIron2](https://github.com/TheMrIron2) ([fzgx-ps3](https://github.com/TheMrIron2/fzgx-ps3), PlayStation 3 port) for the playable F-Zero AX arcade mode (menu entry, GX save/garage loading, shop unlock rewards, course order, button guide, colour selection and pause heap sizing), the `ADXT_Stop` music-after-movie race fix, true-aspect menu machines, and first-logo timing fix.
 - [@nkhoit](https://github.com/nkhoit) for Android system-bar hiding, `Android/media` save migration, Windows low-4 GB memory reservation, and high-FPS frame-replay GX state fixes.
 
 ## Build it yourself
