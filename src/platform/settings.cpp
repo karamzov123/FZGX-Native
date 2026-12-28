@@ -21,6 +21,7 @@
 #include <vector>
 
 extern "C" void port_sound_volume(float volume);
+extern "C" void port_sound_mix_volume(float music, float sfx);
 
 namespace settings {
 namespace {
@@ -50,11 +51,16 @@ Setting s_all[COUNT] = {
     {"filter", "Screen filter", 0, {{"None", SAMPLER_BILINEAR}, {"Area scaling", SAMPLER_AREA}, {"Scanlines", SAMPLER_SCANLINES}, {"CRT", SAMPLER_CRT}},
         "Scanlines and CRT look like an old television."},
     {"volume", "Volume", 10, {{"0%", 0}, {"10%", 10}, {"20%", 20}, {"30%", 30}, {"40%", 40}, {"50%", 50}, {"60%", 60}, {"70%", 70}, {"80%", 80}, {"90%", 90}, {"100%", 100}},
-        "Music and effects together."},
+        "Master volume for music and effects."},
+    {"music_volume", "Music volume", 10, {{"0%", 0}, {"10%", 10}, {"20%", 20}, {"30%", 30}, {"40%", 40}, {"50%", 50}, {"60%", 60}, {"70%", 70}, {"80%", 80}, {"90%", 90}, {"100%", 100}},
+        "Streamed course and menu music."},
+    {"sfx_volume", "Effects volume", 10, {{"0%", 0}, {"10%", 10}, {"20%", 20}, {"30%", 30}, {"40%", 40}, {"50%", 50}, {"60%", 60}, {"70%", 70}, {"80%", 80}, {"90%", 90}, {"100%", 100}},
+        "Engine, boosts, menu and announcer sounds."},
     {"show_fps", "Show the frame rate", 0, kSwitch, "In the corner of the screen."},
     {"textures", "Texture pack", 1, kSwitch, "Uses the pictures in the folder \"textures\", beside the settings."},
     {"mods", "Mods", 1, kSwitch, "Uses the folders in \"mods\", beside the settings. Counts from the next start on."},
-    {"unlock", "Unlock all", 0, kSwitch, "Every cup, course, machine, part and Story chapter. Your save is not changed."},
+    {"unlock", "Unlock all", 0, kSwitch, "Every cup, course, machine, part (including Gold Parts), remix and Story chapter. Your save is not changed."},
+    {"cpu_pilot", "CPU pilot", 0, kSwitch, "Hands your machine to the computer driver in races (offline only)."},
     {"touch", "On-screen buttons", 0, {{"Automatic", TOUCH_AUTOMATIC}, {"Always", TOUCH_ON}, {"Never", TOUCH_OFF}},
         "Automatic: a touch shows them, a real controller hides them. A touch always shows the button for this menu."},
     {"region", "Game version", 0, {{"USA", 0}, {"Europe", 1}, {"Japan", 2}},
@@ -64,14 +70,18 @@ std::string s_file;             // empty: do not save
 bool s_region_known;            // the file or the player says which
 std::string s_pack;             // the folder of the texture pack
 // Online, what the game itself notices is the same for everybody.
-bool same_for_all(int which) { return online::on() && (which == SHAPE || which == UNLOCK); }
+bool same_for_all(int which) { return online::on() && (which == SHAPE || which == UNLOCK || which == CPU_PILOT); }
 int chosen(int which) { return s_all[which].choices[s_all[which].value].value; }
 #ifdef __ANDROID__
 constexpr bool kAlwaysFull = true;      // no window there
 #else
 constexpr bool kAlwaysFull = false;
 #endif
-int value(int which) { return which == FULLSCREEN && kAlwaysFull ? 1 : !same_for_all(which) ? chosen(which) : which == SHAPE ? SHAPE_16_9 : 1; }
+int value(int which) {
+  if (which == FULLSCREEN && kAlwaysFull) return 1;
+  if (!same_for_all(which)) return chosen(which);
+  return which == SHAPE ? SHAPE_16_9 : which == CPU_PILOT ? 0 : 1;
+}
 
 void set(const std::string& name, int wanted) {
   for (Setting& s : s_all)
@@ -103,7 +113,7 @@ void follow_size() {
       const AuroraWindowSize size = aurora_get_window_size();
       const float across = value(SHAPE) == SHAPE_4_3 ? 4.f / 3.f : value(SHAPE) == SHAPE_16_9 ? 16.f / 9.f : window_aspect();
       const float window = std::min(float(size.native_fb_height), size.native_fb_width / across) / 448.f;
-      scale = std::max(scale, std::clamp(window, 1.f, 6.f) * float(value(EDGES)));
+      scale = std::min(6.f, std::max(scale, std::clamp(window, 1.f, 6.f) * float(value(EDGES))));
     }
   }
   VISetFrameBufferScale(scale);
@@ -124,7 +134,7 @@ void save() {
 
 controls::Row row(Id which) {
   const Setting& s = s_all[which];
-  if (same_for_all(which)) return {s.title, which == SHAPE ? "16:9" : "On", "The same for everybody online.", true, true};
+  if (same_for_all(which)) return {s.title, which == SHAPE ? "16:9" : which == CPU_PILOT ? "Off" : "On", "The same for everybody online.", true, true};
   controls::Row out{s.title, s.choices[s.value].text, s.help, true};
   if (which == RATE && too_many()) out.help = "Your display shows " + std::to_string(s_display_rate) + " frames a second: more only cost speed.";
   return out;
@@ -134,7 +144,8 @@ bool step(Id which, int by) {
   if (same_for_all(which)) return false;
   Setting& s = s_all[which];
   const int count = int(s.choices.size()), before = s.value;
-  s.value = which == VOLUME ? std::clamp(s.value + by, 0, count - 1) : (s.value + by + count) % count;
+  const bool clamped = which == VOLUME || which == MUSIC_VOLUME || which == SFX_VOLUME;
+  s.value = clamped ? std::clamp(s.value + by, 0, count - 1) : (s.value + by + count) % count;
   apply();
   return s.value != before;
 }
@@ -143,6 +154,7 @@ int touch_buttons() { return value(TOUCH); }
 bool show_fps() { return value(SHOW_FPS); }
 
 extern "C" int port_everything_open() { return value(UNLOCK); }
+extern "C" int port_cpu_pilot() { return value(CPU_PILOT); }
 
 // The language a new save of the European game starts with, in the numbers of game/language.h; the game has its own setting for it.
 extern "C" int port_language() {
@@ -199,6 +211,7 @@ void apply() {
   follow_size();
   aurora_set_resampler(AuroraSampler(value(FILTER)));
   port_sound_volume(value(VOLUME) / 100.f);
+  port_sound_mix_volume(value(MUSIC_VOLUME) / 100.f, value(SFX_VOLUME) / 100.f);
   if (aurora_get_window() && VIGetWindowFullscreen() != bool(value(FULLSCREEN))) VISetWindowFullscreen(value(FULLSCREEN));
   static int pack = 0;
   static aurora::texture::ReplacementGroup textures;

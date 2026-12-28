@@ -49,5 +49,5 @@ extern float port_sprite_wide_scale(void);
 #define setlocale game_setlocale
 #endif
 /* The table of machines, at a fixed address on the console (game.c). */
-extern struct CarData port_car_data;
-#define CAR_DATA (&port_car_data)
+extern unsigned char port_car_table[0x8000];
+#define CAR_DATA ((struct CarData *)port_car_table)

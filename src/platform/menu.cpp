@@ -15,6 +15,7 @@
 #include "../../extern/fzgx/include/game/sound_id.h"
 
 extern "C" void port_menu_sound(u32 command);
+extern "C" void port_quit();
 extern "C" int mode_ax_ready();
 extern "C" void mode_ax_request(int on);
 
@@ -30,7 +31,7 @@ const std::vector<settings::Id> kSettings[PAGES] = {
 #endif
      settings::SCALE, settings::EDGES, settings::ANISOTROPY, settings::FILTER, settings::TEXTURES},
     {settings::RATE, settings::VSYNC, settings::SHOW_FPS},
-    {settings::VOLUME, settings::UNLOCK, settings::MODS,
+    {settings::VOLUME, settings::MUSIC_VOLUME, settings::SFX_VOLUME, settings::UNLOCK, settings::CPU_PILOT, settings::MODS,
 #ifdef __ANDROID__
      settings::REGION,
 #endif
@@ -53,7 +54,7 @@ void play(u32 sound) { if (!online::on()) port_menu_sound(sound); }
 
 int count() {
   if (s_page == CONTROLS) return controls::count();
-  if (s_page == GAME) return int(kSettings[GAME].size()) + 1;
+  if (s_page == GAME) return int(kSettings[GAME].size()) + 2;
   return s_page == ONLINE ? 1 : int(kSettings[s_page].size());
 }
 controls::Row row(int i) {
@@ -65,6 +66,9 @@ controls::Row row(int i) {
                                : "Start F-Zero AX from the title screen or main menu (offline only).",
                          false, !ready};
   }
+  if (s_page == GAME && i == int(kSettings[GAME].size()) + 1) {
+    return controls::Row{"Quit game", "", "Save settings and exit F-Zero GX.", false, false};
+  }
   if (s_page == ONLINE)
     return online::on() ? controls::Row{"Leave the online game", "", "The game starts again, offline."}
                         : controls::Row{"Play online", "", "VS Battle with one to three friends. The game starts again: save first."};
@@ -72,7 +76,7 @@ controls::Row row(int i) {
 }
 bool change(int i, int by) {
   if (s_page == CONTROLS) return controls::change(i, by);
-  if (s_page == GAME && i == int(kSettings[GAME].size())) return false;
+  if (s_page == GAME && i >= int(kSettings[GAME].size())) return false;
   return s_page != ONLINE && settings::step(kSettings[s_page][i], by);
 }
 
@@ -101,6 +105,11 @@ void press() {
       mode_ax_request(1);
       open(false);
     }
+    return;
+  }
+  if (s_page == GAME && i == int(kSettings[GAME].size()) + 1) {
+    settings::save();
+    port_quit();
     return;
   }
   if (row(i).choice) return turn(1);

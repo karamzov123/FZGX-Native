@@ -122,14 +122,17 @@ folder as they are all ran in test races, menus or story chapters with v0.2.2. I
 
 | Game | |
 |---|---|
-| Unlock all | Every cup, course, machine, part, tune and Story chapter can be chosen. The save is not changed |
+| Unlock all | Every cup, course, machine, part (including Gold Parts), remix and Story chapter can be chosen. The save is not changed |
+| CPU pilot | Hands your machine to the computer driver in races (offline only) |
+| Volume / Music / Effects | Master volume, plus separate sliders for streamed music and sound effects |
 | Mods | Uses the folders in `mods` (see [Mods and custom tracks](#mods-and-custom-tracks)), from the next start on |
 | On-screen buttons | For touch screens. Automatic: a touch shows them, a button of a real controller hides them. The one with three lines opens the settings |
 | Play F-Zero AX | Starts the arcade F-Zero AX mode from the title screen or main menu (offline). Unlocked courses, machines and parts carry over to your GX save |
+| Quit game | Saves settings and exits cleanly (handy for controller-only and handheld setups) |
 
 | Controls | |
 |---|---|
-| Control scheme | Presets for controllers and handhelds (`Default`, `Retroid Pocket Duo+`, `Retroid Pocket Duo+ (Alt)` — PRs for other devices welcome) |
+| Control scheme | Presets for controllers and handhelds (`Default`, `Retroid Pocket Duo+`, `Retroid Pocket Duo+ (Alt)`, `Xbox / Steam Deck (Boost X)`, `Nintendo Switch Pro`, `PlayStation / DualSense` — PRs for other devices welcome) |
 | Buttons | New buttons or keys for each player |
 | Feel | Dead zone of the sticks, strength of the rumble |
 

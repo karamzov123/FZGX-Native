@@ -108,7 +108,16 @@ static void delayed(s16 *to, const s16 *from, const s16 *before, int count, int 
     for (i = 0; i < count; i++) to[i] = i >= shift ? from[i - shift] : before[32 + i - shift];
 }
 
-static void mix_voice(AXPB *p) {
+int port_music_waits(const AXPB *voices, u32 index);     /* music.c */
+int port_is_music_voice(u32 index);                      /* music.c */
+static s32 s_music_gain = 32768, s_sfx_gain = 32768;
+void port_sound_mix_volume(float music, float sfx) {
+    s_music_gain = (s32)(music * 32768.0f + 0.5f);
+    s_sfx_gain = (s32)(sfx * 32768.0f + 0.5f);
+}
+
+static void mix_voice(AXPB *p, u32 index) {
+    const s32 gain = port_is_music_voice(index) ? s_music_gain : s_sfx_gain;
     const u16 *update = address_at(&p->update.dataHi);
     const u16 *n = p->update.updNum;
     int ms, i;
@@ -123,7 +132,8 @@ static void mix_voice(AXPB *p) {
             if (update[0] < sizeof *p / 2) ((u16 *)p)[update[0]] = update[1];
         if (p->state != 1) continue;
         for (i = 0; i < MS; i++) {
-            mono[i] = clamp16(resampled(p) * p->ve.currentVolume >> 15);
+            s32 sample = resampled(p) * p->ve.currentVolume >> 15;
+            mono[i] = clamp16(sample * gain >> 15);
             p->ve.currentVolume += p->ve.currentDelta;
         }
 #if VERSION == VERSION_PAL
@@ -187,7 +197,7 @@ static void run_list(const u16 *c) {
             AXPB *voices = address_at(c);
             u8 waits[AX_MAX_VOICES];        /* before any voice moves: the two sides of the music stay together */
             for (i = 0; i < AX_MAX_VOICES; i++) waits[i] = voices[i].state == 1 && port_music_waits(voices, i);
-            for (i = 0; i < AX_MAX_VOICES; i++) if (!waits[i]) mix_voice(&voices[i]);
+            for (i = 0; i < AX_MAX_VOICES; i++) if (!waits[i]) mix_voice(&voices[i], i);
             c += 2;
             break;
         }

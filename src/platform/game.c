@@ -57,20 +57,19 @@ void port_run_game(void) {
 
 /* Replaces the function of _prolog.c, which turns the table around in place; import_disc.py has done that already, for a table at
  * the console's address. Here it is an ordinary object: on that address the program's own memory lies at times. */
-static union { CarData data; u8 bytes[0x8000]; } car_table __attribute__((aligned(32)));
-extern CarData port_car_data __attribute__((alias("car_table")));
+u8 port_car_table[0x8000] __attribute__((aligned(32)));
 void main_load_car_data(void) {
     DVDFileInfo file;
     if (!DVDOpen("/game/cardata.lz", &file) || file.length < sizeof(CarData)) OSPanic(__FILE__, __LINE__, "no car table");
-    if (file.length > sizeof car_table) OSPanic(__FILE__, __LINE__, "the car table has %u bytes", file.length);
-    DVDReadPrio(&file, car_table.bytes, OSRoundUp32B(file.length), 0, 2);
-    CarData *cars = &car_table.data;
+    if (file.length > sizeof port_car_table) OSPanic(__FILE__, __LINE__, "the car table has %u bytes", file.length);
+    DVDReadPrio(&file, port_car_table, OSRoundUp32B(file.length), 0, 2);
+    CarData *cars = (CarData *)port_car_table;
     struct { MachineParameterRecord *records; int count; } parts[] = {{cars->machines, 41}, {cars->bodies, 25}, {cars->cockpits, 25}, {cars->boosters, 25}};
     for (int i = 0; i < 4; ++i)
         for (int k = 0; k < parts[i].count; ++k) {
             const uintptr_t at = (uintptr_t)parts[i].records[k].name - 0x23800000;
             if (at >= file.length) OSPanic(__FILE__, __LINE__, "car table: name %d of part %d at %lx", k, i, at);
-            parts[i].records[k].name = (char *)car_table.bytes + at;
+            parts[i].records[k].name = (char *)port_car_table + at;
         }
 }
 
@@ -246,9 +245,10 @@ static void trace_faces(void) {
     if (frame % every == 0 || wrong % 60 == 59) OSReport("faces %d submode %d wrong %d me %d:%s\n", frame, game_submode, wrong, car_get_rank(0), line);
 }
 
+int port_cpu_pilot(void);       /* settings.cpp */
 void port_view_layout(void);    /* views.c */
 void port_test_frame(void) {
-    static int on = -1;
+    static int env_on = -1;
     CarBody *car;
     follow_aspect();
     port_view_layout();
@@ -257,12 +257,18 @@ void port_test_frame(void) {
     car = car_get_first_body();
     trace_state(car);
     trace_faces();
-    if (on < 0) on = getenv("FZGX_AUTODRIVE") != 0;
-    if (on && car) for (int i = 0; i < car_get_count(); ++i, ++car) {
+    if (env_on < 0) env_on = getenv("FZGX_AUTODRIVE") != 0;
+    const int cpu_on = env_on || port_cpu_pilot();
+    if (car) for (int i = 0; i < car_get_count(); ++i, ++car) {
         const s8 port = car->port;
-        if ((car->flags & (BODY_RUNNING | BODY_CPU | BODY_CPU_CONTROL | BODY_FINISHED | BODY_ENERGY_OUT)) != BODY_RUNNING || port < 0 || port > 3) continue;
-        car_set_cpu_control(car);
-        car->port = port;       /* still the player's: the race ends when this port's car has finished */
+        if (port < 0 || port > 3) continue;
+        if (cpu_on) {
+            if ((car->flags & (BODY_RUNNING | BODY_CPU | BODY_CPU_CONTROL | BODY_FINISHED | BODY_ENERGY_OUT)) != BODY_RUNNING) continue;
+            car_set_cpu_control(car);
+            car->port = port;       /* still the player's: the race ends when this port's car has finished */
+        } else if ((car->flags & (BODY_RUNNING | BODY_CPU | BODY_CPU_CONTROL | BODY_FINISHED | BODY_ENERGY_OUT)) == (BODY_RUNNING | BODY_CPU_CONTROL)) {
+            car->flags &= ~BODY_CPU_CONTROL;
+        }
     }
 }
 

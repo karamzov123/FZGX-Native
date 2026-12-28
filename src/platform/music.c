@@ -9,6 +9,17 @@
 
 int port_music_waited;      /* steps that music was held back, for FZGX_TRACE_SOUND */
 
+int port_is_music_voice(u32 index) {
+    int i, k;
+    for (i = 0; i < 16; i++) {
+        const AXRNAHandle *h = &axrna_obj[i];
+        if (h->used != 1) continue;
+        for (k = 0; k < h->num_channels; k++)
+            if (h->voices[k] && h->voices[k]->index == index) return TRUE;
+    }
+    return FALSE;
+}
+
 /* Whether the music that this voice belongs to has less in the ring than one step of the mixer takes. `voices` are the mixer's. */
 int port_music_waits(const AXPB *voices, u32 index) {
     int i, k;

@@ -5,7 +5,10 @@
 #include <aurora/event.h>
 
 namespace settings {
-enum Id { FULLSCREEN, SHAPE, SCALE, RATE, VSYNC, EDGES, ANISOTROPY, FILTER, VOLUME, SHOW_FPS, TEXTURES, MODS, UNLOCK, TOUCH, REGION, COUNT };
+enum Id {
+  FULLSCREEN, SHAPE, SCALE, RATE, VSYNC, EDGES, ANISOTROPY, FILTER,
+  VOLUME, MUSIC_VOLUME, SFX_VOLUME, SHOW_FPS, TEXTURES, MODS, UNLOCK, CPU_PILOT, TOUCH, REGION, COUNT
+};
 enum { TOUCH_AUTOMATIC, TOUCH_ON, TOUCH_OFF };
 void read();                            // the file; before anything else here
 void load(AuroraConfig& config);        // before aurora_initialize
