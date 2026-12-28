@@ -55,7 +55,11 @@ std::string ask(bool again, const Region* wanted) {
   }, nullptr, nullptr, filter, 2, nullptr, false);
   while (!state) SDL_PumpEvents(), SDL_Delay(20);
 #ifdef __ANDROID__
-  if (!chosen.empty()) chosen = "fd:" + std::to_string(android::open_document(chosen.c_str()));
+  if (!chosen.empty()) {
+    const int fd = android::open_document(chosen.c_str());
+    if (fd < 0) give_up("The chosen file could not be opened.");
+    chosen = "fd:" + std::to_string(fd);
+  }
 #endif
   return chosen;
 }

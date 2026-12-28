@@ -7,7 +7,7 @@
 
 static SDL_AudioStream* s_sound;
 constexpr int kMostWanted = 160;
-static bool s_playing;
+static std::atomic<bool> s_playing;
 static int s_wanted = 60;      // milliseconds of sound to have ready
 static int s_piece;             // milliseconds that the device takes at once
 static std::atomic<Uint64> s_taken;     // when it last did

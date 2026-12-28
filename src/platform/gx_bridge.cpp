@@ -297,6 +297,7 @@ int port_show_frame() {
     begin_frame();
     menu::draw();
     if (smooth::draw_again(i)) {
+      aurora_enable_present(true);
       if (picture) take_picture(s_frames + i * 100000);        // named by which picture of the frame it is
       smooth::wait(i);
     } else {

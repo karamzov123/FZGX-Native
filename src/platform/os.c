@@ -441,7 +441,7 @@ void OSRegisterVersion(const char *text) {}
 void OSTicksToCalendarTime(OSTime ticks, OSCalendarTime *out) {
     time_t seconds = ticks / TICKS_PER_SECOND + 946684800ll;
     u32 micro = ticks % TICKS_PER_SECOND * 1000000 / TICKS_PER_SECOND;
-    struct tm t;
-    t = *gmtime(&seconds);
+    const struct tm *p = gmtime(&seconds);
+    struct tm t = p ? *p : (struct tm){0};
     *out = (OSCalendarTime){t.tm_sec, t.tm_min, t.tm_hour, t.tm_mday, t.tm_mon, t.tm_year + 1900, t.tm_wday, t.tm_yday, micro / 1000, micro % 1000};
 }

@@ -159,7 +159,7 @@ static void turn_contents(u8 *file, u32 size, BOOL console) {
     if (file[2] == 2 && size >= HEADER + 0x3EA8) turn_each(turn(data, "24xh2x2w2xh"), 1000, "4x2h2w");  /* GhostData */
     if (file[2] == 3 && size >= HEADER + 0x20700)
         for (i = 0; i < 4; i++) data = turn_machine(data);
-    if (file[2] == 5) turn_replay(data, size - HEADER);
+    if (file[2] == 5 && size > HEADER) turn_replay(data, size - HEADER);
     /* 4, emblems, are pixels */
 }
 
@@ -351,10 +351,11 @@ static u64 serial_of(s32 chan) { return 0x465A47582D504330ull + chan; }
 static void make_folders(char *path) {
     char *p;
     for (p = path + 1; *p; p++)
-        if (*p == '/') {
+        if (*p == '/' || (*p == '\\' && p[-1] != ':')) {
+            char c = *p;
             *p = 0;
             host_make_folder(path);
-            *p = '/';
+            *p = c;
         }
     host_make_folder(path);
 }

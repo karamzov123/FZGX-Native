@@ -17,7 +17,7 @@ unsigned long long host_ns(void) {
     return t.QuadPart / rate.QuadPart * 1000000000ull + t.QuadPart % rate.QuadPart * 1000000000ull / rate.QuadPart;
 }
 void host_sleep(unsigned long long ns) {
-    static HANDLE timer;
+    static __thread HANDLE timer;
     LARGE_INTEGER due;
     if (!timer) timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     if (!timer) timer = CreateWaitableTimerExW(NULL, NULL, 0, TIMER_ALL_ACCESS);

@@ -78,8 +78,9 @@ void click(const SDL_Event& e) {        // Aurora tells ImGui nothing of fingers
 void event(const SDL_Event& e) {
   if (e.type != SDL_EVENT_FINGER_DOWN && e.type != SDL_EVENT_FINGER_MOTION && e.type != SDL_EVENT_FINGER_UP && e.type != SDL_EVENT_FINGER_CANCELED) return;
   if (!ImGui::GetCurrentContext()) return;
-  if (menu::is_open()) click(e);
-  if (e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_FINGER_CANCELED) { s_fingers.erase(e.tfinger.fingerID); return; }
+  const bool ends = e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_FINGER_CANCELED;
+  if (menu::is_open() || ends) click(e);
+  if (ends) { s_fingers.erase(e.tfinger.fingerID); return; }
   if (menu::is_open()) return;
   Finger now{e.tfinger.x * width(), e.tfinger.y, 0, false};
   if (e.type == SDL_EVENT_FINGER_MOTION) {

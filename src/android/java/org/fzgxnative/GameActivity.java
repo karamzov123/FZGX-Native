@@ -125,13 +125,24 @@ public class GameActivity extends SDLActivity {
     }
     private final Runnable hideBars = () -> {
         final WindowInsetsController bars = getWindow().getInsetsController();
+        if (bars == null) return;
         bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         bars.hide(WindowInsets.Type.systemBars());
     };
     private final Runnable showBars = () -> {
-        getWindow().getInsetsController().show(WindowInsets.Type.systemBars());
+        final WindowInsetsController bars = getWindow().getInsetsController();
+        if (bars == null) return;
+        bars.show(WindowInsets.Type.systemBars());
         getWindow().getDecorView().postDelayed(hideBars, 100);         // from here: SDL can hold this thread up, and both would run at once
     };
+    @Override protected void onDestroy() {
+        final View decor = getWindow() != null ? getWindow().getDecorView() : null;
+        if (decor != null) {
+            decor.removeCallbacks(showBars);
+            decor.removeCallbacks(hideBars);
+        }
+        super.onDestroy();
+    }
 
     private boolean isDebug() { return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0; }
     private static void set(String name, String value) {

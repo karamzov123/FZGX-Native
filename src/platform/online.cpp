@@ -527,6 +527,7 @@ bool open_socket() {
       four.sin_family = AF_INET, four.sin_port = htons(uint16_t(port));
       s_family = AF_INET, s_socket = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
       if (s_socket == INVALID_SOCKET || bind(s_socket, reinterpret_cast<sockaddr*>(&four), sizeof four)) {
+        if (s_socket != INVALID_SOCKET) closesocket(s_socket), s_socket = INVALID_SOCKET;
         s_error = "Port " + std::to_string(port) + " is in use. Does the game run twice?";
         return false;
       }
@@ -888,6 +889,7 @@ void restart(bool online) {
   if (online) command.push_back("--online");
   command.push_back(nullptr);
   port_let_go();
+  if (s_socket != INVALID_SOCKET) closesocket(s_socket), s_socket = INVALID_SOCKET;
 #ifdef __ANDROID__
   android::restart(online, SDL_GetEnvironmentVariable(s_environment, "FZGX_ONLINE_NOTE"));
 #endif
@@ -900,7 +902,10 @@ void restart(bool online) {
   std::_Exit(0);
 }
 
-void quit() { if (s_on) tell_all(LEFT), s_on = false, router::close(); }
+void quit() {
+  if (s_on) tell_all(LEFT), s_on = false, router::close();
+  if (s_socket != INVALID_SOCKET) closesocket(s_socket), s_socket = INVALID_SOCKET;
+}
 } // namespace online
 
 extern "C" {

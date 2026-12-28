@@ -159,8 +159,12 @@ fs::path tool() {
 const char* const kMore = "log.txt in the app's folder says more.";
 int run(std::vector<const char*> command) {
   std::string line;
-  for (const char* word : command)
-    if (word) line += "'" + std::string(word) + "' ";           // none of these paths has a quote
+  for (const char* word : command) {
+    if (!word) continue;
+    line += '\'';
+    for (const char* p = word; *p; ++p) line += *p == '\'' ? "'\\''" : std::string(1, *p);
+    line += "' ";
+  }
   show_progress("Preparing the game's files", 0);
   FILE* const out = popen((line + "2>&1").c_str(), "r");
   char text[4096];
