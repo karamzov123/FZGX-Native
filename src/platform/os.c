@@ -366,12 +366,20 @@ void *port_map(uintptr_t address, size_t size) {
     return p;
 }
 
-void OSInit(void) {
+/* Before the graphics start: a driver can fill the room below 4 GB. */
+void port_take_memory(void) {
     if (arena) return;
-    paced = getenv("FZGX_FIXED_CLOCK") == NULL;
-    fixed_clock = !paced || port_online();      /* time that follows the frames is the same on every PC */
     arena = arena_lo = port_map(0, ARENA_SIZE);
     arena_hi = arena + ARENA_SIZE;
+}
+
+void OSInit(void) {
+    static BOOL done;
+    if (done) return;
+    done = TRUE;
+    port_take_memory();
+    paced = getenv("FZGX_FIXED_CLOCK") == NULL;
+    fixed_clock = !paced || port_online();      /* time that follows the frames is the same on every PC */
     start_ticks = host_ticks();
     start_time = fixed_clock ? 0x100000000ll + port_online_seed % 0x1000000 * 1000ll : (host_local_time() - 946684800ll) * TICKS_PER_SECOND;
 }
