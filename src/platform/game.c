@@ -272,6 +272,53 @@ void port_test_frame(void) {
     }
 }
 
+/* rules.txt of the mods, as tools/import_disc.py wrote it: a name and a number on each line. */
+#include <stdio.h>
+#include <string.h>
+#include "game/cup.h"
+#include "game/race_select.h"
+#include "game/race_mode.h"
+#include "rel/main_rel/ranking_d_api.h"
+static struct { int vs_racers, vs_class; } rules = {0, -1};
+static void read_rules(void) {
+    static int done;
+    const char *folder = getenv("FZGX_CHANGED_FILES");
+    char path[4096], name[32];
+    int value;
+    FILE *file;
+    if (done++ || !folder || snprintf(path, sizeof path, "%s/rules.txt", folder) >= (int)sizeof path || !(file = fopen(path, "r"))) return;
+    while (fscanf(file, "%31s %d", name, &value) == 2) {
+        if (!strcmp(name, "vs_racers") && value > 4 && value <= 30) rules.vs_racers = value;
+        if (!strcmp(name, "vs_class") && value >= 0 && value <= CLASS_MASTER + 1) rules.vs_class = value;
+    }
+    fclose(file);
+}
+/* sel_prefix.h: what the menus chose. With CPU rivals on, VS Battle is a race of four. */
+void port_init_race_from_menu(void *setup, u8 lap_count, u8 time_limit_laps, u8 course_or_cup, u8 next_game_mode, u8 racers, u32 flags) {
+    read_rules();
+    if (race_select.mode == RACE_MODE_VS_BATTLE && !(race_select.flags & SELECT_AX) && race_select.cpu_on == 1) {
+        if (rules.vs_racers) racers = rules.vs_racers;
+        if (rules.vs_class >= 0) race_select.class_id = rules.vs_class;
+    }
+    game_init_race_state(setup, lap_count, time_limit_laps, course_or_cup, next_game_mode, racers, flags);
+}
+int port_highest_class(void) {      /* class_prefix.h */
+    return CLASS_MASTER + (rules.vs_class == CLASS_MASTER + 1 && game_race_mode == RACE_MODE_VS_BATTLE);
+}
+const u16 *port_vs_points(void) {   /* room_prefix.h */
+    static u16 many[30];
+    int i;
+    if (game_race_state.racer_count <= 4) return ranking_vs_points;
+    for (i = 0; i < 30; i++) many[i] = game_race_points_by_place[i];
+    return many;
+}
+void game_reset_four_standings(void);
+void game_reset_standings(void) {   /* room_prefix.h */
+    game_reset_four_standings();
+    memset(game_race_state.vs_points, 0, sizeof game_race_state.vs_points);
+    memset(game_race_state.vs_win_counts, 0, sizeof game_race_state.vs_win_counts);
+}
+
 /* unlock_prefix.h: what the player may choose. */
 #include "game/game_progress.h"
 #include "rel/main_rel/spline_api.h"
