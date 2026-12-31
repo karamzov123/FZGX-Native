@@ -375,21 +375,51 @@ FORMAT = 2      # of the folder as a whole; first_start.cpp has the same number,
 CHANGED_FORMAT = 3      # of changed files alone: they are only prepared again
 
 
+CLASSES = ['novice', 'standard', 'expert', 'master', 'gachinko']
+RULES = {'vs_racers': lambda v: int(v) if 5 <= int(v) <= 30 else None,        # cars in VS Battle with CPU rivals; the game has 4
+         'vs_class': lambda v: CLASSES.index(v)}        # how good those rivals are; the game takes standard
+
+
+def read_rules(path):
+    """({name: number}, [what is wrong]) of a rules.txt: lines `name = value`, and # before a remark. game.c does what they say."""
+    rules, wrong = {}, []
+    for line in path.read_text('utf-8', 'replace').splitlines():
+        line = line.split('#')[0].strip().lower()
+        if not line:
+            continue
+        name, _, value = (part.strip() for part in line.partition('='))
+        try:
+            number = RULES[name](value)
+        except (KeyError, ValueError):
+            number = None
+        if number is None:
+            wrong.append(f'{path.parent.name}: rules.txt has a line this version does not know: {line}')
+        else:
+            rules[name] = number
+    return rules, wrong
+
+
 def mod_files(mods, disc):
-    """({name on the disc: changed file}, [what is wrong]). A mod is a folder in `mods`; of two that change one file the later name counts.
+    """({name on the disc: changed file}, {rule: number}, [what is wrong]). A mod is a folder in `mods`; of two that change one file the later name counts.
     Its files lie as on the disc, or anywhere when only one file of the disc has their name."""
     known = {p.relative_to(disc).as_posix().lower(): p.relative_to(disc).as_posix() for p in disc.rglob('*') if p.is_file()}
     known = {low: name for low, name in known.items() if not low.startswith('port/')}
     alone = {}
     for name in known.values():
         alone.setdefault(name.rsplit('/', 1)[-1].lower(), []).append(name)
-    found, wrong = {}, []
+    found, rules, wrong = {}, {}, []
     for mod in sorted((p for p in mods.iterdir() if p.is_dir() and p.name[0] != '.'), key=lambda p: p.name.lower()):
         code, used = False, False
         for path in sorted(p for p in mod.rglob('*') if p.is_file()):
             parts = path.relative_to(mod).as_posix().lower().split('/')
             if parts[-1].endswith(('.rel', '.dol')) or parts[-1] == 'line__.bin':
                 code = True
+                continue
+            if parts[-1] == 'rules.txt':
+                own, bad = read_rules(path)
+                rules.update(own)
+                wrong += bad
+                used = True
                 continue
             name = next((known['/'.join(parts[i:])] for i in range(len(parts)) if '/'.join(parts[i:]) in known), None)
             same = alone.get(parts[-1], [])
@@ -400,7 +430,7 @@ def mod_files(mods, disc):
             wrong.append(f'{mod.name}: it also changes the program of the console, which this port does not use. That part is left out.')
         elif not used:
             wrong.append(f'{mod.name}: none of its files has the name of a file of the game.')
-    return found, wrong
+    return found, rules, wrong
 
 
 def one_mod(job):
@@ -422,9 +452,9 @@ def one_mod(job):
 def prepare_mods(mods, disc, out):
     """Only what changed since the last time. Ends with 2 when something is new and wrong; OUT/problems.txt says what."""
     mods, disc, out = map(pathlib.Path, (mods, disc, out))
-    found, wrong = mod_files(mods, disc)
+    found, rules, wrong = mod_files(mods, disc)
     state = out / 'state.json'
-    now = {'format': CHANGED_FORMAT, 'wrong': wrong, 'files': {n: [str(p), p.stat().st_mtime_ns, p.stat().st_size] for n, p in sorted(found.items())}}
+    now = {'format': CHANGED_FORMAT, 'wrong': wrong, 'rules': rules, 'files': {n: [str(p), p.stat().st_mtime_ns, p.stat().st_size] for n, p in sorted(found.items())}}
     try:
         before = json.loads(state.read_text())
     except (OSError, ValueError):
@@ -444,6 +474,8 @@ def prepare_mods(mods, disc, out):
     print(f'{sum(not e for _, e in done)} changed files prepared')
     for line in wrong:
         print(line)
+    if rules:
+        (out / 'rules.txt').write_text(''.join(f'{name} {number}\n' for name, number in sorted(rules.items())))
     (out / 'problems.txt').write_text(''.join(line + '\n' for line in wrong), 'utf-8')
     state.write_text(json.dumps(now))
     return 2 if wrong else 0

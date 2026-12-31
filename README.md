@@ -99,6 +99,12 @@ mods/
 - A track takes the place of one of the game's own, with its name, sky and music. Courses of Story missions need their own mission.
 - Changes to the console's program (`.dol`, `.rel`, cheat codes) cannot work here, and the game says so.
 - Is the mod a patch for a disc image? Patch your image, and make another game from it.
+- A mod can also hold a `rules.txt`, for what is no file on the disc. Both lines count in VS Battle with CPU rivals on:
+
+```
+vs_racers = 30          # machines in the race, 5 to 30; the game has 4
+vs_class = gachinko     # how good the rivals are: novice, standard (the game's own), expert, master or gachinko
+```
 
 [FZGX-Mods](https://github.com/karamzov123/FZGX-Mods) lists mods, custom tracks and texture packs, and says which were tried here. Those that fit the `mods`
 folder as they are all ran in test races, menus or story chapters with v0.2.2. If one does not load, please open an issue.
