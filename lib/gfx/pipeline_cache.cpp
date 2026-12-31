@@ -91,6 +91,8 @@ static std::optional<uint64_t> g_pipelineLayoutKey;
 static std::deque<PendingPipeline> g_pipelineQueue;
 static std::deque<PendingPipeline> g_backgroundPipelineQueue;
 static absl::flat_hash_set<PipelineRef> g_pendingPipelines;
+// Draws that must not be left out: whoever encodes them waits, so that all that a frame lacks is compiled at the same time.
+static absl::flat_hash_set<PipelineRef> g_awaitedPipelines;
 static std::atomic_bool g_gpuCachePrunePending = false;
 
 static sqlite3* g_pipelineCacheDb = nullptr;
@@ -509,6 +511,9 @@ static PipelineRef find_pipeline_impl(PipelineRef runtimeKey, NewPipelineCallbac
       ++queuedPipelines;
       notifyWorker = true;
     }
+    if (blocking && !pipelineReady) {
+      g_awaitedPipelines.insert(runtimeKey);
+    }
   }
 
   if (createdPipeline) {
@@ -519,10 +524,6 @@ static PipelineRef find_pipeline_impl(PipelineRef runtimeKey, NewPipelineCallbac
     g_pipelineQueueCv.notify_one();
   }
 
-  if (blocking && !pipelineReady) {
-    std::unique_lock lock{g_pipelineMutex};
-    g_pipelineReadyCv.wait(lock, [=] { return g_pipelines.contains(runtimeKey) || g_pipelineThreadEnd; });
-  }
   return runtimeKey;
 }
 
@@ -1212,6 +1213,7 @@ void shutdown_pipeline_cache() {
   g_pipelineQueue.clear();
   g_backgroundPipelineQueue.clear();
   g_pendingPipelines.clear();
+  g_awaitedPipelines.clear();
 
   queuedPipelines = 0;
   createdPipelines = 0;
@@ -1233,7 +1235,11 @@ void end_pipeline_frame() {
 }
 
 bool get_pipeline(PipelineRef ref, CompiledPipeline& pipeline) {
-  std::lock_guard guard{g_pipelineMutex};
+  std::unique_lock lock{g_pipelineMutex};
+  if (g_hasPipelineThread && g_awaitedPipelines.contains(ref)) {
+    g_pipelineReadyCv.wait(lock, [=] { return g_pipelines.contains(ref) || g_pipelineThreadEnd; });
+    g_awaitedPipelines.erase(ref);
+  }
   const auto it = g_pipelines.find(ref);
   if (it == g_pipelines.end() || !it->second.main) {
     return false;
