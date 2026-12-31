@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <utility>
 
 static SDL_AudioStream* s_sound;
 constexpr int kMostWanted = 160;
@@ -33,7 +34,9 @@ static void open_sound() {
   SDL_SetHint(SDL_HINT_THREAD_FORCE_REALTIME_TIME_CRITICAL, "1");
 #ifdef __ANDROID__
   opened.freq = 48000;  // what its devices have: the system need not convert once more
-  SDL_SetHint(SDL_HINT_ANDROID_LOW_LATENCY_AUDIO, "0"); // of no use with this much ready, and some devices sound flat with it
+  // The system keeps two pieces and more of its own: with large ones, and without its fast way, sound came 0.2 s after the picture.
+  SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "480");
+  SDL_SetHint(SDL_HINT_ANDROID_LOW_LATENCY_AUDIO, "1");
 #endif
   if (SDL_InitSubSystem(SDL_INIT_AUDIO)) s_sound = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &opened, nullptr, nullptr);
   if (s_sound) {
@@ -65,10 +68,15 @@ static void follow(int queued) {
 extern "C" {
 int port_online();
 extern int port_music_waited;     // music.c
-// How many milliseconds of sound to make now, or -1 without a device. When it ran out, more is kept ready from then on.
+// How many milliseconds of sound to make now, or -1 without a device. When it ran out, more is kept ready from then on, unless the
+// game stood still for so long, while it loads, that this would not have helped: all of it is delay for the rest of the game.
 int port_sound_missing() {
   open_sound();
   if (!s_sound) return -1;
+  const int more = std::min(s_wanted + 20, kMostWanted);
+  static Uint64 asked, stood;
+  const Uint64 now = SDL_GetTicks();
+  if (now - std::exchange(asked, now) > Uint64(more)) stood = now;
   int queued = SDL_GetAudioStreamQueued(s_sound) / (4 * 32);
   static const bool trace = std::getenv("FZGX_TRACE_SOUND");
   if (trace) {
@@ -83,8 +91,8 @@ int port_sound_missing() {
   }
   if (queued == 0) {
     if (s_playing) {
-      s_wanted = std::min(s_wanted + 20, kMostWanted);
-      if (std::getenv("FZGX_TRACE_SOUND")) std::fprintf(stderr, "sound ran out, now %d ms ahead (%.1f s)\n", s_wanted, SDL_GetTicks() / 1000.0);
+      if (now - stood > 1000) s_wanted = more;         // it may run out some frames later
+      if (trace) std::fprintf(stderr, "sound ran out, now %d ms ahead (%.1f s)\n", s_wanted, now / 1000.0);
       s_playing = false;
     }
     // Silence, not many steps at once: the music would run past what the game has loaded of it (see sound_frames).
