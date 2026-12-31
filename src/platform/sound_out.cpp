@@ -14,17 +14,20 @@ static int s_piece;             // milliseconds that the device takes at once
 static std::atomic<Uint64> s_taken;     // when it last did
 static std::FILE* s_sound_file;
 static float s_volume = 1.f;
+// Android: 0: the system's ordinary way. 1: the same with small buffers. 2: past its mixer, the fastest, but some devices leave out
+// the tuning of their speakers there, and sound thin. Nothing tells which: the player can choose.
+static int s_low_latency = 1;
+static bool s_tried;            // to open the device
 static std::atomic<int> s_too_little;       // times that the device wanted more than there was
 static void SDLCALL device_takes(void*, SDL_AudioStream*, int missing, int) {
   if (missing > 0 && s_playing) ++s_too_little;
   s_taken = SDL_GetTicks();
 }
 static void open_sound() {
-  static bool tried;
-  if (tried) return;
-  tried = true;
+  if (s_tried) return;
+  s_tried = true;
   // FZGX_SOUND=FILE: the samples as they are (s16, two channels), for tests
-  if (const char* file = std::getenv("FZGX_SOUND")) s_sound_file = std::fopen(file, "wb");
+  if (const char* file = std::getenv("FZGX_SOUND"); file && !s_sound_file) s_sound_file = std::fopen(file, "wb");
   if (std::getenv("FZGX_HEADLESS") && !std::getenv("SDL_AUDIO_DRIVER")) return;     // tests can name SDL's "dummy" driver
   const SDL_AudioSpec spec{SDL_AUDIO_S16, 2, 32000};
   SDL_AudioSpec opened = spec;
@@ -35,8 +38,9 @@ static void open_sound() {
 #ifdef __ANDROID__
   opened.freq = 48000;  // what its devices have: the system need not convert once more
   // The system keeps two pieces and more of its own: with large ones, and without its fast way, sound came 0.2 s after the picture.
-  SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "480");
-  SDL_SetHint(SDL_HINT_ANDROID_LOW_LATENCY_AUDIO, "1");
+  if (s_low_latency) SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "480");
+  SDL_SetHint(SDL_HINT_ANDROID_LOW_LATENCY_AUDIO, s_low_latency ? "1" : "0");
+  SDL_SetHint("SDL_ANDROID_AAUDIO_SESSION_FRAMES", s_low_latency == 1 ? "1440" : "0");      // Aurora's addition; two pieces were enough too
 #endif
   if (SDL_InitSubSystem(SDL_INIT_AUDIO)) s_sound = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &opened, nullptr, nullptr);
   if (s_sound) {
@@ -106,6 +110,17 @@ int port_sound_missing() {
   if (!port_online()) return std::max(s_wanted - s_piece - even, 0);
   follow(even);
   return -1;
+}
+// The device can only be asked for this when it is opened: when it is open already, the next sound opens it again.
+void port_sound_low_latency(int how) {
+  if (s_low_latency == how) return;
+  s_low_latency = how;
+  if (s_sound) {
+    SDL_DestroyAudioStream(s_sound);    // and its device
+    s_sound = nullptr;
+    s_playing = false;
+  }
+  s_tried = false;
 }
 void port_sound_volume(float volume) {
   s_volume = volume;

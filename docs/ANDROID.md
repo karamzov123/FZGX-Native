@@ -89,6 +89,14 @@ A thumb that slides from A to another button holds both, so you can boost while 
 The same as [on the PC](../README.md#settings), by touch or with a controller. Tap a page or a row, drag to scroll, and close with X.
 If the game is not smooth, choose a lower resolution and turn antialiasing off.
 
+"Low latency sound", on the page Game, changes at once:
+
+| | |
+|---|---|
+| On | The default: the sound of the ordinary way, with smaller buffers |
+| Off | For devices where the sound crackles. It comes later: 0.08 s on a Retroid Pocket Duo Lite Plus |
+| Direct | Past Android's mixer: the fastest. Some devices leave out the tuning of their speakers there, and sound thin |
+
 ## Files and saves
 
 Your saves are in `Android/media/org.fzgxnative.game`. Apps that sync or back up files, such as Syncthing, can use this folder, and a PC sees it over USB:
