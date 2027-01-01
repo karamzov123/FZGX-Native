@@ -156,6 +156,7 @@ foreach(_f main_rel/car main_rel/bg_aur_b main_rel/live_camera main_rel/sel_stat
   endif()
   set_source_files_properties(${FZGX}/src/rel/${_f}.c PROPERTIES COMPILE_OPTIONS "${UNLOCK_PREFIX}")
 endforeach()
+set_source_files_properties(${FZGX}/src/rel/main_rel/car.c PROPERTIES COMPILE_OPTIONS "${UNLOCK_PREFIX};-Dcar_phys_init=port_init_car")     # game.c: a mod may change the handling
 set_source_files_properties(${FZGX}/src/rel/sel/sel.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/sel_prefix.h")
 set_source_files_properties(${FZGX}/src/rel/main_rel/enemy_ctrl.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/class_prefix.h")
 set_source_files_properties(${FZGX}/src/rel/story/story_mode.c PROPERTIES COMPILE_OPTIONS "-DUNLOCK_CHAPTERS;${UNLOCK_PREFIX}")
@@ -213,7 +214,7 @@ if(ANDROID)
 else()
   add_executable(fzgx)
 endif()
-target_sources(fzgx PRIVATE src/platform/main.cpp src/platform/online.cpp src/platform/router.cpp src/platform/first_start.cpp src/platform/game_files.cpp src/platform/settings.cpp src/platform/menu.cpp src/platform/mods.cpp src/platform/lobby_page.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/touch.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> $<TARGET_OBJECTS:host> ${MODULE_OBJECTS})
+target_sources(fzgx PRIVATE src/platform/main.cpp src/platform/online.cpp src/platform/router.cpp src/platform/first_start.cpp src/platform/game_files.cpp src/platform/settings.cpp src/platform/menu.cpp src/platform/mods.cpp src/platform/machines.cpp src/platform/lobby_page.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/touch.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> $<TARGET_OBJECTS:host> ${MODULE_OBJECTS})
 target_compile_definitions(fzgx PRIVATE FZGX_SOURCE_DIR="${CMAKE_SOURCE_DIR}" FZGX_REGION="${FZGX_REGION}")
 # Players online need games that do the same, which is so when these files are the same; the rest of the port may differ. Raise the first
 # number when something else changes how a race goes: a flag of the compiler, or how tools/import_disc.py writes a file.

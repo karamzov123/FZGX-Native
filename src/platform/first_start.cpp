@@ -162,6 +162,9 @@ void find_mods() {
   const fs::path mods = mods::folder(), ready = ready_mods();
   fs::create_directories(mods, none);
   mods::look();
+  for (const char* loose : {"rules.txt", "rules.txt.txt"})
+    if (fs::is_regular_file(mods / loose, none))
+      warn(std::string("\"") + loose + "\" lies in the folder \"mods\" itself, so it is not used. Make a folder for it there, for example \"Perfect handling\", and move it into that.");
   if (mods::names(false).empty()) return;
   const std::string program = python(), script = tool().string(), from = mods.string(), disc = std::getenv("FZGX_DISC"), to = ready.string();
   const int result = run({program.c_str(), script.c_str(), "--mods", from.c_str(), disc.c_str(), to.c_str(), nullptr});

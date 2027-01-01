@@ -15,3 +15,5 @@
 const u16 *port_vs_points(void);
 #define ranking_vs_points port_vs_points()
 #define game_reset_standings game_reset_four_standings
+/* `grip = perfect` of a rules.txt changes the machines' values (game.c). */
+#define car_get_machine_parameters port_machine_parameters

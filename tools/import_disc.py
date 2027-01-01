@@ -378,13 +378,15 @@ CHANGED_FORMAT = 3      # of changed files alone: they are only prepared again
 CLASSES = ['novice', 'standard', 'expert', 'master', 'gachinko']
 RULES = {'vs_racers': lambda v: int(v) if 5 <= int(v) <= 30 else None,        # cars in VS Battle with CPU rivals; the game has 4
          'vs_class': lambda v: CLASSES.index(v),        # how good those rivals are; the game takes standard
-         'grip': lambda v: ['normal', 'perfect'].index(v)}       # perfect: turning never makes the machines of players slide
+         'grip': lambda v: ['normal', 'perfect'].index(v)}       # perfect: every machine goes where its nose points
 
 
 def read_rules(path):
     """({name: number}, [what is wrong]) of a rules.txt: lines `name = value`, and # before a remark. game.c does what they say."""
     rules, wrong = {}, []
-    for line in path.read_text('utf-8', 'replace').splitlines():
+    data = path.read_bytes()
+    text = data.decode('utf-16' if data[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig', 'replace')      # as Windows' editor saves them
+    for line in text.splitlines():
         line = line.split('#')[0].strip().lower()
         if not line:
             continue
@@ -409,7 +411,7 @@ COURSES = {1: 'Twist Road', 3: 'Serial Gaps', 5: 'Multiplex', 7: 'Aero Dive', 8:
            25: 'Lateral Shift', 26: 'Surface Slide', 27: 'Ordeal', 28: 'Slim-Line Slits', 29: 'Double Branches', 31: 'Screw Drive', 32: 'Meteor Stream',
            33: 'Cylinder Wave', 34: 'Thunder Road', 35: 'Spiral', 36: 'Sonic Oval', **{36 + n: f'Story chapter {n}' for n in range(1, 10)}}
 SAYS = {'vs_racers': lambda n: f'{n} machines in VS Battle', 'vs_class': lambda n: f'{CLASSES[n]} rivals in VS Battle',
-        'grip': lambda n: 'perfect grip for players' if n else 'grip as in the game'}
+        'grip': lambda n: 'perfect handling for every machine' if n else 'handling as in the game'}
 
 
 def about_mod(files, rules, replaced, code):
@@ -449,7 +451,7 @@ def mod_files(mods, disc):
             if parts[-1].endswith(('.rel', '.dol')) or parts[-1] == 'line__.bin':
                 code = True
                 continue
-            if parts[-1] == 'rules.txt':
+            if parts[-1] in ('rules.txt', 'rules.txt.txt'):     # Windows hides the second ending
                 lines, bad = read_rules(path)
                 continue
             name = next((known['/'.join(parts[i:])] for i in range(len(parts)) if '/'.join(parts[i:]) in known), None)

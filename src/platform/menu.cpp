@@ -1,5 +1,6 @@
 #include "menu.hpp"
 #include "controls.hpp"
+#include "machines.hpp"
 #include "mods.hpp"
 #include "online.hpp"
 #include "settings.hpp"
@@ -22,8 +23,8 @@ extern "C" void mode_ax_request(int on);
 
 namespace menu {
 namespace {
-enum Page { PICTURE, SPEED, GAME, MODS, CONTROLS, ONLINE, PAGES };
-const char* const kNames[PAGES] = {"Picture", "Speed", "Game", "Mods", "Controls", "Online"};
+enum Page { PICTURE, SPEED, GAME, MACHINES, MODS, CONTROLS, ONLINE, PAGES };
+const char* const kNames[PAGES] = {"Picture", "Speed", "Game", "Machines", "Mods", "Controls", "Online"};
 const std::vector<settings::Id> kSettings[PAGES] = {
 #ifdef __ANDROID__
     {settings::SHAPE,
@@ -60,12 +61,14 @@ void play(u32 sound) { if (!online::on()) port_menu_sound(sound); }
 int count() {
   if (s_page == CONTROLS) return controls::count();
   if (s_page == MODS) return mods::count();
+  if (s_page == MACHINES) return machines::count();
   if (s_page == GAME) return int(kSettings[GAME].size()) + 2;
   return s_page == ONLINE ? 1 : int(kSettings[s_page].size());
 }
 controls::Row row(int i) {
   if (s_page == CONTROLS) return controls::row(i);
   if (s_page == MODS) return mods::row(i);
+  if (s_page == MACHINES) return machines::row(i);
   if (s_page == GAME && i == int(kSettings[GAME].size())) {
     const bool ready = !online::on() && mode_ax_ready() != 0;
     return controls::Row{"Play F-Zero AX", "",
@@ -84,6 +87,7 @@ controls::Row row(int i) {
 bool change(int i, int by) {
   if (s_page == CONTROLS) return controls::change(i, by);
   if (s_page == MODS) return mods::change(i, by);
+  if (s_page == MACHINES) return machines::change(i, by);
   if (s_page == GAME && i >= int(kSettings[GAME].size())) return false;
   return s_page != ONLINE && settings::step(kSettings[s_page][i], by);
 }
@@ -92,7 +96,10 @@ void open(bool on) {
   s_open = on;
   s_wait_release = true;
   s_hint_until = 0;
-  if (on) mods::look();
+  if (on) {
+    mods::look(), machines::look();
+    if (machines::choosing()) s_page = MACHINES, s_rows[MACHINES] = 0;          // about the one under the cursor
+  }
   controls::leave();
   play(on ? SE_WINDOW_OPEN : SE_MENU_CANCEL);
   if (!on) settings::save();
@@ -123,6 +130,7 @@ void press() {
     return;
   }
   if (row(i).choice) return turn(1);
+  if (s_page == MACHINES) return;               // only to read
   play(SE_MENU_DECIDE);
   if (s_page == MODS) return mods::press(i);
   controls::press(i);
@@ -140,18 +148,33 @@ void draw_tabs() {
   const std::string left = name_of(PAD_TRIGGER_L, "L"), right = name_of(PAD_TRIGGER_R, "R");
   const float start = ImGui::GetCursorPosX(), gap = ImGui::GetStyle().ItemSpacing.x, end = start + ImGui::GetContentRegionAvail().x;
   const float side = std::max(ImGui::CalcTextSize(left.c_str()).x, ImGui::CalcTextSize(right.c_str()).x) + 2 * gap;
-  const float each = (end - start - 2 * (side + gap)) / PAGES;
+  float names = 0;
+  for (const char* name : kNames) names += ImGui::CalcTextSize(name).x;
+  const float more = (end - start - 2 * (side + gap) - names) / float(PAGES);            // for each, beside its name
+  float at = start + side + gap;
   int page = s_page;
   ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, {0.5f, 0.5f});
   if (ImGui::Selectable((left + "##left").c_str(), false, 0, {side, 0})) page = s_page - 1;
   for (int i = 0; i < PAGES; ++i) {
-    ImGui::SameLine(start + side + gap + each * i);
+    const float each = ImGui::CalcTextSize(kNames[i]).x + more;
+    ImGui::SameLine(at);
     if (ImGui::Selectable(kNames[i], i == s_page, 0, {each - gap, 0})) page = i;
+    at += each;
   }
   ImGui::SameLine(end - side);
   if (ImGui::Selectable((right + "##right").c_str(), false, 0, {side, 0})) page = s_page + 1;
   ImGui::PopStyleVar();
   if (page != s_page && !controls::busy()) turn_page(page);
+}
+
+// In the line that is being written, from one place in the window to another.
+void draw_bar(float part, float from, float to) {
+  const ImVec2 low = ImGui::GetItemRectMin(), high = ImGui::GetItemRectMax();
+  const float left = ImGui::GetWindowPos().x, edge = (high.y - low.y) * 0.25f;
+  const ImVec2 a{left + from, low.y + edge}, b{left + to, high.y - edge};
+  ImDrawList* list = ImGui::GetWindowDrawList();
+  list->AddRectFilled(a, b, ImGui::GetColorU32(ImGuiCol_FrameBg));
+  list->AddRectFilled(a, {a.x + std::max((b.x - a.x) * part, 2.f), b.y}, ImGui::GetColorU32(ImGuiCol_SliderGrab));
 }
 
 void draw_rows(float unit) {
@@ -178,6 +201,7 @@ void draw_rows(float unit) {
     if (r.locked) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     ImGui::SameLine(8 * unit);
     ImGui::TextUnformatted(r.title.c_str());
+    if (r.bar >= 0) draw_bar(r.bar, 290 * unit, 500 * unit);
     ImGui::SameLine(from);
     ImGui::TextUnformatted(text.c_str());
     if (r.locked) ImGui::PopStyleColor();
