@@ -55,15 +55,29 @@ std::vector<std::string> lines_of(const fs::path& path) {
   return out;
 }
 
-bool write_off() {
-  const fs::path file = list_of_off(), fresh = file.string() + ".new";
-  FILE* f = std::fopen(fresh.string().c_str(), "wb");
-  if (!f) return false;
-  for (const Mod& m : s_mods) if (!m.on) std::fprintf(f, "%s\n", m.name.c_str());
+fs::path path_of(const Mod& m, bool on) {
+  const std::string name = (on ? "" : ".") + m.name;
+  return folder() / fs::path(std::u8string(name.begin(), name.end()));
+}
+bool rename_to(Mod& m, bool on) {
   std::error_code wrong;
-  if (std::fclose(f) != 0) return false;
-  fs::rename(fresh, file, wrong);
-  return !wrong;
+  const fs::path to = path_of(m, on);
+  if (fs::exists(to, wrong)) { m.about = "There is another folder named " + text_of(to.filename()) + "."; return false; }
+  fs::rename(path_of(m, m.on), to, wrong);
+  if (wrong) { m.about = "Its folder cannot be renamed: " + wrong.message(); return false; }
+  m.on = on;
+  return true;
+}
+// v0.2.8 had a list of those that are off.
+void take_old_list() {
+  const fs::path list = fs::path(data_folder()) / "mods-off.txt";
+  std::error_code none;
+  if (std::getenv("FZGX_MODS") || !fs::exists(list, none)) return;
+  for (const std::string& name : lines_of(list)) {
+    Mod m{name, "", true};
+    if (fs::is_directory(path_of(m, true), none)) rename_to(m, false);
+  }
+  fs::remove(list, none);
 }
 
 std::set<std::string> chosen() {
@@ -92,10 +106,9 @@ fs::path folder() {
   const char* named = std::getenv("FZGX_MODS");
   return named ? fs::path(named) : fs::path(data_folder()) / "mods";
 }
-fs::path list_of_off() { return fs::path(data_folder()) / "mods-off.txt"; }
 
 void look() {
-  const std::vector<std::string> off = lines_of(list_of_off());
+  take_old_list();
   std::map<std::string, std::string> about;
   if (const std::string file = about_mods(); !file.empty())
     for (const std::string& line : lines_of(file))
@@ -103,9 +116,11 @@ void look() {
   s_mods.clear();
   std::error_code none;
   for (const fs::directory_entry& entry : fs::directory_iterator(folder(), none)) {
-    const std::string name = text_of(entry.path().filename());
-    if (!entry.is_directory(none) || name[0] == '.') continue;
-    s_mods.push_back({name, about[name], std::find(off.begin(), off.end(), name) == off.end()});
+    std::string name = text_of(entry.path().filename());
+    if (!entry.is_directory(none) || name.starts_with(".git") || name.starts_with(".Trash")) continue;
+    const bool on = name[0] != '.';
+    if (!on) name.erase(0, 1);
+    s_mods.push_back({name, about[name], on});
   }
   std::sort(s_mods.begin(), s_mods.end(), [](const Mod& a, const Mod& b) { return small(a.name) < small(b.name); });
 }
@@ -174,10 +189,7 @@ bool change(int i, int by) {
   const Place at = place(i);
   if (at.what == ALL) return settings::step(settings::MODS, by);
   if (at.what != ONE || !settings::mods()) return false;
-  s_mods[at.mod].on ^= 1;
-  if (write_off()) return true;
-  s_mods[at.mod].on ^= 1;
-  return false;
+  return rename_to(s_mods[at.mod], !s_mods[at.mod].on);
 }
 
 void press(int i) {

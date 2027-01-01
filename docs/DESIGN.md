@@ -31,8 +31,8 @@ for Android cannot do that: it holds the program of each region and stays.
 **Mods (`find_mods` in first_start.cpp, `prepare_mods` in tools/import_disc.py).** A mod is a folder with files of the console's disc. They go
 through the importer like the disc's own, into `mods-ready-REGION`, and only when they changed. disc.c then opens them in place of the disc's
 files. Nothing else in the game knows of them. What cannot be read is left out and named in a message; the original file stays.
-The menu's page (mods.cpp) writes the names of those that are off to `mods-off.txt`; the importer leaves them out, but describes every mod in
-`mods.txt`, which the page shows. So the sum that players online compare knows only the mods that are used.
+The menu's page (mods.cpp) puts a dot before the folder's name to switch a mod off, as GX Forge does; the importer leaves those out, but describes
+every mod in `mods.txt`, which the page shows. So the sum that players online compare knows only the mods that are used.
 Records of a changed course would spoil the real ones, so the game then uses a copy of the save. A race's two heaps are 32 MB larger than on the
 console (`room_prefix.h`), where they hold just what the disc's courses need: a large course before a large background did not fit. Tried: each of
 the 35 courses in the place of Mute City. Only 37 and 38 fail: their rocks and shadows need the Story mission.

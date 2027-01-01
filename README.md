@@ -96,7 +96,8 @@ mods/
 - The files keep the names they have on the disc. Folders as on the disc (`stage/...`) work too, and so do whole `files` folders from a disc tool.
 - The settings (**F1**) have a page for them: it says what each mod changes and which ones get in each other's way, switches each on or off, and
   starts the game again to use the changes.
-- When two mods change the same file, the later folder in the alphabet counts. A folder whose name begins with a dot is left out.
+- When two mods change the same file, the later folder in the alphabet counts. A folder whose name begins with a dot is off:
+  that is how the menu switches it, and [GX Forge](https://github.com/karamzov123/GX-Forge) too, so both show the same.
 - With changed courses, machine values or grip, the game plays on a copy of your save in `mods-saves`, so your records stay what they are.
 - A track takes the place of one of the game's own, with its name, sky and music. Courses of Story missions need their own mission.
 - Changes to the console's program (`.dol`, `.rel`, cheat codes) cannot work here, and the game says so.

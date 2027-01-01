@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """import_disc.py ISO OUT [REGEX]: unpack your own disc image into the folder the port reads.
-import_disc.py --mods MODS DISC OUT [OFF]: prepare the changed files in the folders of MODS for the game in DISC, a folder this tool wrote.
+import_disc.py --mods MODS DISC OUT: prepare the changed files in the folders of MODS for the game in DISC, a folder this tool wrote.
 
 The game's files are big-endian and hold 32-bit offsets that the game turns into pointers. This rewrites them once for a
 64-bit little-endian machine, also inside archives and .lz files, so that the game's own loaders can use them as they are.
@@ -432,8 +432,9 @@ def about_mod(files, rules, replaced, code):
     return ' '.join(says) or 'Nothing in it is a file of the game.'
 
 
-def mod_files(mods, disc, off=()):
-    """({name on the disc: changed file}, {rule: number}, [what is wrong], [(mod, what it changes)]). Those in `off` are only described. A mod is a folder in `mods`; of two that change one file the later name counts.
+def mod_files(mods, disc):
+    """({name on the disc: changed file}, {rule: number}, [what is wrong], [(mod, what it changes)]). A mod whose folder's name begins with
+    a dot is off, and only described. A mod is a folder in `mods`; of two that change one file the later name counts.
     Its files lie as on the disc, or anywhere when only one file of the disc has their name."""
     known = {p.relative_to(disc).as_posix().lower(): p.relative_to(disc).as_posix() for p in disc.rglob('*') if p.is_file()}
     known = {low: name for low, name in known.items() if not low.startswith('port/')}
@@ -441,7 +442,7 @@ def mod_files(mods, disc, off=()):
     for name in known.values():
         alone.setdefault(name.rsplit('/', 1)[-1].lower(), []).append(name)
     found, rules, wrong, seen = {}, {}, [], []
-    for mod in sorted((p for p in mods.iterdir() if p.is_dir() and p.name[0] != '.'), key=lambda p: p.name.lower()):
+    for mod in sorted((p for p in mods.iterdir() if p.is_dir() and not p.name.startswith(('.git', '.Trash'))), key=lambda p: p.name.removeprefix('.').lower()):
         code, mine, lines, bad = False, {}, {}, []
         for path in sorted(p for p in mod.rglob('*') if p.is_file()):
             parts = path.relative_to(mod).as_posix().lower().split('/')
@@ -456,7 +457,7 @@ def mod_files(mods, disc, off=()):
             if name or len(same) == 1:
                 mine[name or same[0]] = path
         seen.append((mod.name, mine, lines, code))
-        if mod.name in off:
+        if mod.name.startswith('.'):
             continue
         found.update(mine)
         rules.update(lines)
@@ -467,8 +468,8 @@ def mod_files(mods, disc, off=()):
             wrong.append(f'{mod.name}: none of its files has the name of a file of the game.')
     about = []
     for i, (name, mine, lines, code) in enumerate(seen):
-        later = {} if name in off else {n: len(mine.keys() & theirs.keys()) for n, theirs, *_ in seen[i + 1:] if n not in off}
-        about.append([name, about_mod(mine, lines, {n: count for n, count in later.items() if count}, code)])
+        later = {} if name.startswith('.') else {n: len(mine.keys() & theirs.keys()) for n, theirs, *_ in seen[i + 1:]}
+        about.append([name.removeprefix('.'), about_mod(mine, lines, {n: count for n, count in later.items() if count}, code)])
     return found, rules, wrong, about
 
 
@@ -488,14 +489,10 @@ def one_mod(job):
     return name, None
 
 
-def prepare_mods(mods, disc, out, off=None):
-    """OFF is a file with the names of mods that are not used. Only what changed since the last time. Ends with 2 when something is new and wrong; OUT/problems.txt says what."""
+def prepare_mods(mods, disc, out):
+    """Only what changed since the last time. Ends with 2 when something is new and wrong; OUT/problems.txt says what."""
     mods, disc, out = map(pathlib.Path, (mods, disc, out))
-    try:
-        off = set(pathlib.Path(off).read_text('utf-8').splitlines()) if off else set()
-    except FileNotFoundError:
-        off = set()
-    found, rules, wrong, about = mod_files(mods, disc, off)
+    found, rules, wrong, about = mod_files(mods, disc)
     state = out / 'state.json'
     now = {'format': CHANGED_FORMAT, 'wrong': wrong, 'rules': rules, 'about': about, 'files': {n: [str(p), p.stat().st_mtime_ns, p.stat().st_size] for n, p in sorted(found.items())}}
     try:
@@ -528,7 +525,7 @@ def prepare_mods(mods, disc, out, off=None):
 
 
 def main():
-    if len(sys.argv) in (5, 6) and sys.argv[1] == '--mods':
+    if len(sys.argv) == 5 and sys.argv[1] == '--mods':
         sys.exit(prepare_mods(*sys.argv[2:]))
     if len(sys.argv) < 3:
         sys.exit(__doc__)

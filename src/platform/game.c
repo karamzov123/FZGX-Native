@@ -85,7 +85,7 @@ void load_set_aram_range(u32 start, u32 end) {
 
 /* For tests, once a frame:
  * - FZGX_START="stage:mode:racers:machine[:laps]" (e.g. "9:3:30:6" for Practice on stage 9,
- *   "9:2:1:6" for Time Attack; 3 laps, and Practice has no last one, unless laps are given) boots straight into the race from the opening logos,
+ *   "9:2:1:6" for Time Attack) boots straight into the race from the opening logos. Without laps it has 3, and Practice does not end,
  *   mirroring gx-forge's Dolphin direct-start patch.
  * - FZGX_AUTODRIVE lets the computer drive player 1's car as soon as its engine runs. */
 void car_set_cpu_control(CarBody *car);
