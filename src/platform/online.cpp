@@ -219,7 +219,7 @@ std::string reason(int why) {
   switch (why) {
   case OTHER_VERSION: return "The host's game is another region, or an older or newer version that races differently. Everybody needs the same region and the newest version.";
   case OTHER_FILES:
-    if (std::getenv("FZGX_CHANGED_FILES")) return "You have mods on and the host does not have the same ones. The settings, page Game, turn them off.";
+    if (std::getenv("FZGX_CHANGED_FILES")) return "You have mods on and the host does not have the same ones. The settings, page Mods, turn them off.";
     return "The host's game files or mods are not the same as yours.";
   case FULL: return "There is no place left: four players are the most.";
   case ALREADY_PLAYING: return "The host's game has started already.";
@@ -585,7 +585,7 @@ uint64_t sum_files() {
     for (const fs::path& f : files) names.emplace_back(f.lexically_relative(folder).generic_string(), f);
     std::sort(names.begin(), names.end());
     for (const auto& [name, path] : names) {
-      if (name == "state.json" || name == "problems.txt") continue;
+      if (name == "state.json" || name == "problems.txt" || name == "mods.txt") continue;
       const uint64_t size = fs::file_size(path, none);
       mix(sum, name.data(), name.size()), mix(sum, &size, sizeof size);
       if (!contents) continue;

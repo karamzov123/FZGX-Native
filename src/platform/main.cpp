@@ -1,5 +1,6 @@
 // fzgx [DISC IMAGE]: opens the window and runs the game.
 // fzgx --online, fzgx --host, fzgx --join ADDRESS CODE: online play (online.cpp)
+// A file "portable.txt" beside the program keeps saves, settings, mods and textures in "user" there.
 //   FZGX_DISC=folder       the prepared files (default: ./disc, then ~/.local/share/fzgx/disc)
 //   FZGX_SAVES=folder      memory cards, card_a and card_b in it (default: ~/.local/share/fzgx)
 //   FZGX_MODS=folder       the mods (default: ~/.local/share/fzgx/mods)
@@ -13,6 +14,7 @@
 #include <aurora/aurora.h>
 #include <aurora/pad.hpp>
 #include "first_start.hpp"
+#include "mods.hpp"
 #include "online.hpp"
 #include "settings.hpp"
 #ifdef __ANDROID__
@@ -72,11 +74,16 @@ int main(int argc, char** argv) {
   config.windowWidth = 1280;
   config.windowHeight = 720;
   settings::load(config);
+#ifndef __ANDROID__          // there, the app's own folder is another than the one that the player can open
+  const std::string home = data_folder();
+  config.userPath = config.cachePath = home.c_str();
+#endif
 #ifdef __ANDROID__
   const std::string shaders = android::resources();
   config.resourcesPath = shaders.c_str();
 #endif
   if (settings::mods()) find_mods();
+  mods::started();
   if (std::getenv("FZGX_HEADLESS")) {
     // A test must not take the player's controller: one that crashes would leave its motor running.
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
