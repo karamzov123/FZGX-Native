@@ -12,6 +12,7 @@
 #include "game/machine_parameters.h"
 #include "game/machine_record.h"
 #include "game/mode.h"
+#include "game/race_mode.h"
 #include "game/race_state.h"
 #include "game/main_rel/car_types.h"
 #include "game/main_rel/car_flags.h"
@@ -24,6 +25,7 @@ void port_smooth_effects(void);
 extern s32 main_language;
 extern u8 boot_picture_image[0x8C000];
 extern u8 game_race_mode;
+void game_set_start_flags(s32 value);
 extern u8 game_course_view_waiting_for_bgm;
 extern s16 game_submode;
 extern u32 game_rand_seed;
@@ -82,8 +84,8 @@ void load_set_aram_range(u32 start, u32 end) {
 }
 
 /* For tests, once a frame:
- * - FZGX_START="stage:mode:racers:machine" (e.g. "9:3:30:6" for Practice on stage 9,
- *   "9:2:1:6" for Time Attack) boots straight into the race from the opening logos,
+ * - FZGX_START="stage:mode:racers:machine[:laps]" (e.g. "9:3:30:6" for Practice on stage 9,
+ *   "9:2:1:6" for Time Attack; 3 laps, and Practice has no last one, unless laps are given) boots straight into the race from the opening logos,
  *   mirroring gx-forge's Dolphin direct-start patch.
  * - FZGX_AUTODRIVE lets the computer drive player 1's car as soon as its engine runs. */
 void car_set_cpu_control(CarBody *car);
@@ -118,7 +120,7 @@ static void port_podium_frame(void) {
 static void port_direct_start_frame(void) {
     /* state: -3 = unparsed, -1 = disabled/done, -2 = race mode requested, >=0 = frames at title */
     static int state = -3;
-    static int stage, mode, racers, machine;
+    static int stage, mode, racers, machine, laps;
     if (state == -1) return;
     if (port_online()) {        /* everybody is here: on to the menu */
         if (mode_current != MD_TITLE || mode_next != -1 || mode_next_submode != -1) return;
@@ -132,6 +134,7 @@ static void port_direct_start_frame(void) {
             || !parse_u32(&spec, &mode) || *spec++ != ':'
             || !parse_u32(&spec, &racers) || *spec++ != ':'
             || !parse_u32(&spec, &machine)
+            || (*spec == ':' && (++spec, !parse_u32(&spec, &laps) || laps < 1 || laps > 9))
             || stage < 1 || stage > 50 || (mode != 2 && mode != 3) || racers < 1 || racers > 30 || machine < 0 || machine > 40) {
             state = -1;
             return;
@@ -165,8 +168,12 @@ static void port_direct_start_frame(void) {
             .name = { 'A', 'V', ' ', ' ', ' ' },
             .balance = 0x32,
         };
+        if (mode == RACE_MODE_PRACTICE && laps) {       /* as sel_setup_race does */
+            mode = RACE_MODE_NO_RECORD;
+            game_set_start_flags(RACE_FLAG_BOOST_FROM_START | RACE_FLAG_PRACTICE);
+        }
         game_race_mode = (u8)mode;
-        game_init_race_state(NULL, 3, 1, (u8)stage, 1, (u8)racers, 0);
+        game_init_race_state(NULL, laps ? (u8)laps : 3, 1, (u8)stage, 1, (u8)racers, 0);
         game_set_player_entrants(1, &entrant);
         game_set_demo_player_car_count(1);
         mode_next = MD_GAME;
