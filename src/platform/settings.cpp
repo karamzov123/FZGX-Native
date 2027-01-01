@@ -61,7 +61,7 @@ Setting s_all[COUNT] = {
         "Off: if the sound crackles; it comes later. Direct: the fastest, but thin on some devices."},
     {"show_fps", "Show the frame rate", 0, kSwitch, "In the corner of the screen."},
     {"textures", "Texture pack", 1, kSwitch, "Uses the pictures in the folder \"textures\", beside the settings."},
-    {"mods", "Mods", 1, kSwitch, "Uses the folders in \"mods\", beside the settings. Counts from the next start on."},
+    {"mods", "Mods", 1, kSwitch, ""},
     {"unlock", "Unlock all", 0, kSwitch, "Every cup, course, machine, part (including Gold Parts), remix and Story chapter. Your save is not changed."},
     {"cpu_pilot", "CPU pilot", 0, kSwitch, "Hands your machine to the computer driver in races (offline only)."},
     {"touch", "On-screen buttons", 0, {{"Automatic", TOUCH_AUTOMATIC}, {"Always", TOUCH_ON}, {"Never", TOUCH_OFF}},

@@ -213,7 +213,7 @@ if(ANDROID)
 else()
   add_executable(fzgx)
 endif()
-target_sources(fzgx PRIVATE src/platform/main.cpp src/platform/online.cpp src/platform/router.cpp src/platform/first_start.cpp src/platform/game_files.cpp src/platform/settings.cpp src/platform/menu.cpp src/platform/lobby_page.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/touch.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> $<TARGET_OBJECTS:host> ${MODULE_OBJECTS})
+target_sources(fzgx PRIVATE src/platform/main.cpp src/platform/online.cpp src/platform/router.cpp src/platform/first_start.cpp src/platform/game_files.cpp src/platform/settings.cpp src/platform/menu.cpp src/platform/mods.cpp src/platform/lobby_page.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/touch.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> $<TARGET_OBJECTS:host> ${MODULE_OBJECTS})
 target_compile_definitions(fzgx PRIVATE FZGX_SOURCE_DIR="${CMAKE_SOURCE_DIR}" FZGX_REGION="${FZGX_REGION}")
 # Players online need games that do the same, which is so when these files are the same; the rest of the port may differ. Raise the first
 # number when something else changes how a race goes: a flag of the compiler, or how tools/import_disc.py writes a file.
