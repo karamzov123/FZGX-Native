@@ -164,8 +164,7 @@ void find_mods() {
   mods::look();
   if (mods::names(false).empty()) return;
   const std::string program = python(), script = tool().string(), from = mods.string(), disc = std::getenv("FZGX_DISC"), to = ready.string();
-  const std::string off = mods::list_of_off().string();         // these are looked at too: the menu says what they change
-  const int result = run({program.c_str(), script.c_str(), "--mods", from.c_str(), disc.c_str(), to.c_str(), off.c_str(), nullptr});
+  const int result = run({program.c_str(), script.c_str(), "--mods", from.c_str(), disc.c_str(), to.c_str(), nullptr});
   if (result != 0 && result != 2) return warn(std::string("The mods could not be prepared, so the game starts without them. ") + kMore);
   if (result == 2) {
     std::string text = "Some files of your mods are left out:\n\n";
