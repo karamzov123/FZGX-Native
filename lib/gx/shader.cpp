@@ -1427,15 +1427,15 @@ std::string build_shader_source(const ShaderConfig& config, DstAlphaMode dstAlph
         case GX_ITW_OFF:
           return std::move(coord);
         case GX_ITW_256:
-          return fmt::format("({} % 256.0)", coord);
+          return fmt::format("ind_wrap({}, 256.0)", coord);
         case GX_ITW_128:
-          return fmt::format("({} % 128.0)", coord);
+          return fmt::format("ind_wrap({}, 128.0)", coord);
         case GX_ITW_64:
-          return fmt::format("({} % 64.0)", coord);
+          return fmt::format("ind_wrap({}, 64.0)", coord);
         case GX_ITW_32:
-          return fmt::format("({} % 32.0)", coord);
+          return fmt::format("ind_wrap({}, 32.0)", coord);
         case GX_ITW_16:
-          return fmt::format("({} % 16.0)", coord);
+          return fmt::format("ind_wrap({}, 16.0)", coord);
         case GX_ITW_0:
           return "0.0";
         default:
@@ -1961,6 +1961,11 @@ fn fetch_rgba6(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4f {{
 fn fetch_rgba8(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4f {{
   let v = raw_fetch_u8_4(p, byte_off);
   return vec4f(v) / 255.0;
+}}
+
+// GX masks fixed-point texture coordinates, so that negative ones repeat too. WGSL's % keeps their sign.
+fn ind_wrap(v: f32, size: f32) -> f32 {{
+  return v - size * floor(v / size);
 }}
 
 fn tev_overflow_f32(in: f32) -> f32 {{
