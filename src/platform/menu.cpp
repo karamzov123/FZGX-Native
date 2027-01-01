@@ -1,5 +1,6 @@
 #include "menu.hpp"
 #include "controls.hpp"
+#include "mods.hpp"
 #include "online.hpp"
 #include "settings.hpp"
 #include "touch.hpp"
@@ -21,8 +22,8 @@ extern "C" void mode_ax_request(int on);
 
 namespace menu {
 namespace {
-enum Page { PICTURE, SPEED, GAME, CONTROLS, ONLINE, PAGES };
-const char* const kNames[PAGES] = {"Picture", "Speed", "Game", "Controls", "Online"};
+enum Page { PICTURE, SPEED, GAME, MODS, CONTROLS, ONLINE, PAGES };
+const char* const kNames[PAGES] = {"Picture", "Speed", "Game", "Mods", "Controls", "Online"};
 const std::vector<settings::Id> kSettings[PAGES] = {
 #ifdef __ANDROID__
     {settings::SHAPE,
@@ -31,7 +32,11 @@ const std::vector<settings::Id> kSettings[PAGES] = {
 #endif
      settings::SCALE, settings::EDGES, settings::ANISOTROPY, settings::FILTER, settings::TEXTURES},
     {settings::RATE, settings::VSYNC, settings::SHOW_FPS},
-    {settings::VOLUME, settings::MUSIC_VOLUME, settings::SFX_VOLUME, settings::UNLOCK, settings::CPU_PILOT, settings::MODS,
+    {settings::VOLUME, settings::MUSIC_VOLUME, settings::SFX_VOLUME,
+#ifdef __ANDROID__
+     settings::LOW_LATENCY,
+#endif
+     settings::UNLOCK, settings::CPU_PILOT,
 #ifdef __ANDROID__
      settings::REGION,
 #endif
@@ -54,11 +59,13 @@ void play(u32 sound) { if (!online::on()) port_menu_sound(sound); }
 
 int count() {
   if (s_page == CONTROLS) return controls::count();
+  if (s_page == MODS) return mods::count();
   if (s_page == GAME) return int(kSettings[GAME].size()) + 2;
   return s_page == ONLINE ? 1 : int(kSettings[s_page].size());
 }
 controls::Row row(int i) {
   if (s_page == CONTROLS) return controls::row(i);
+  if (s_page == MODS) return mods::row(i);
   if (s_page == GAME && i == int(kSettings[GAME].size())) {
     const bool ready = !online::on() && mode_ax_ready() != 0;
     return controls::Row{"Play F-Zero AX", "",
@@ -76,6 +83,7 @@ controls::Row row(int i) {
 }
 bool change(int i, int by) {
   if (s_page == CONTROLS) return controls::change(i, by);
+  if (s_page == MODS) return mods::change(i, by);
   if (s_page == GAME && i >= int(kSettings[GAME].size())) return false;
   return s_page != ONLINE && settings::step(kSettings[s_page][i], by);
 }
@@ -84,12 +92,14 @@ void open(bool on) {
   s_open = on;
   s_wait_release = true;
   s_hint_until = 0;
+  if (on) mods::look();
   controls::leave();
   play(on ? SE_WINDOW_OPEN : SE_MENU_CANCEL);
   if (!on) settings::save();
 }
 void turn_page(int page) {
   s_page = (page + PAGES) % PAGES;
+  if (s_page == MODS) mods::look();             // the player may have put one there just now
   play(SE_MENU_MOVE);
 }
 void move(int by) {
@@ -114,6 +124,7 @@ void press() {
   }
   if (row(i).choice) return turn(1);
   play(SE_MENU_DECIDE);
+  if (s_page == MODS) return mods::press(i);
   controls::press(i);
 }
 
@@ -157,7 +168,7 @@ void draw_rows(float unit) {
   const float right = ImGui::GetContentRegionMax().x - 8 * unit;
   for (int i = 0; i < count(); ++i) {
     const controls::Row r = row(i);
-    if (r.heading) ImGui::SeparatorText(r.heading);
+    if (r.heading) *r.heading ? ImGui::SeparatorText(r.heading) : ImGui::Separator();
     const bool clicked = ImGui::Selectable(("##" + std::to_string(i)).c_str(), i == chosen, ImGuiSelectableFlags_AllowOverlap);
     if (moved && i == chosen) ImGui::SetScrollHereY(i ? 0.5f : 1);
     const std::string text = r.choice && !r.locked ? "< " + r.text + " >" : r.text;

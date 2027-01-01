@@ -94,11 +94,23 @@ mods/
 ```
 
 - The files keep the names they have on the disc. Folders as on the disc (`stage/...`) work too, and so do whole `files` folders from a disc tool.
+- The settings (**F1**) have a page for them: it says what each mod changes and which ones get in each other's way, switches each on or off, and
+  starts the game again to use the changes.
 - When two mods change the same file, the later folder in the alphabet counts. A folder whose name begins with a dot is left out.
-- With changed courses or machine values, the game plays on a copy of your save in `mods-saves`, so your records stay what they are.
+- With changed courses, machine values or grip, the game plays on a copy of your save in `mods-saves`, so your records stay what they are.
 - A track takes the place of one of the game's own, with its name, sky and music. Courses of Story missions need their own mission.
 - Changes to the console's program (`.dol`, `.rel`, cheat codes) cannot work here, and the game says so.
 - Is the mod a patch for a disc image? Patch your image, and make another game from it.
+- A mod can also hold a `rules.txt`, for what is no file on the disc. The first two lines count in VS Battle with CPU rivals on:
+
+```
+vs_racers = 30          # machines in the race, 5 to 30; the game has 4
+vs_class = gachinko     # how good the rivals are: novice, standard (the game's own), expert, master or gachinko
+grip = perfect          # turning never makes the players' machines slide, in every race; the rivals' stay as they are
+```
+
+So perfect handling is a folder in `mods` with a `rules.txt` that has only the last line. Drifting works differently with it: some machines turn
+better when they slide.
 
 [FZGX-Mods](https://github.com/karamzov123/FZGX-Mods) lists mods, custom tracks and texture packs, and says which were tried here. Those that fit the `mods`
 folder as they are all ran in test races, menus or story chapters with v0.2.2. If one does not load, please open an issue.
@@ -125,10 +137,16 @@ folder as they are all ran in test races, menus or story chapters with v0.2.2. I
 | Unlock all | Every cup, course, machine, part (including Gold Parts), remix and Story chapter can be chosen. The save is not changed |
 | CPU pilot | Hands your machine to the computer driver in races (offline only) |
 | Volume / Music / Effects | Master volume, plus separate sliders for streamed music and sound effects |
-| Mods | Uses the folders in `mods` (see [Mods and custom tracks](#mods-and-custom-tracks)), from the next start on |
 | On-screen buttons | For touch screens. Automatic: a touch shows them, a button of a real controller hides them. The one with three lines opens the settings |
 | Play F-Zero AX | Starts the arcade F-Zero AX mode from the title screen or main menu (offline). Unlocked courses, machines and parts carry over to your GX save |
 | Quit game | Saves settings and exits cleanly (handy for controller-only and handheld setups) |
+
+| Mods | |
+|---|---|
+| Use mods | All of them on or off, from the next start on |
+| The folders in `mods` | Each one on or off, and what it changes (see [Mods and custom tracks](#mods-and-custom-tracks)) |
+| Open the folder | Where the mods go (not on Android) |
+| Restart the game | Uses what was changed here |
 
 | Controls | |
 |---|---|
@@ -137,6 +155,10 @@ folder as they are all ran in test races, menus or story chapters with v0.2.2. I
 | Feel | Dead zone of the sticks, strength of the rumble |
 
 They are saved in `~/.local/share/fzgx/settings.txt`.
+
+**Portable.** Put an empty file named `portable.txt` beside the program, and the game keeps everything of yours in a folder `user` there: saves,
+settings, mods and textures. The first time, it copies what you have (but not a texture pack, which can be large); the old files stay where they
+are. Updating the game leaves `user` alone. Without the file, the game uses the old place again. Windows and Linux only.
 
 ## Controls
 

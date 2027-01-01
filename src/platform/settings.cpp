@@ -21,6 +21,7 @@
 #include <vector>
 
 extern "C" void port_sound_volume(float volume);
+extern "C" void port_sound_low_latency(int how);
 extern "C" void port_sound_mix_volume(float music, float sfx);
 
 namespace settings {
@@ -56,9 +57,11 @@ Setting s_all[COUNT] = {
         "Streamed course and menu music."},
     {"sfx_volume", "Effects volume", 10, {{"0%", 0}, {"10%", 10}, {"20%", 20}, {"30%", 30}, {"40%", 40}, {"50%", 50}, {"60%", 60}, {"70%", 70}, {"80%", 80}, {"90%", 90}, {"100%", 100}},
         "Engine, boosts, menu and announcer sounds."},
+    {"low_latency", "Low latency sound", 1, {{"Off", 0}, {"On", 1}, {"Direct", 2}},
+        "Off: if the sound crackles; it comes later. Direct: the fastest, but thin on some devices."},
     {"show_fps", "Show the frame rate", 0, kSwitch, "In the corner of the screen."},
     {"textures", "Texture pack", 1, kSwitch, "Uses the pictures in the folder \"textures\", beside the settings."},
-    {"mods", "Mods", 1, kSwitch, "Uses the folders in \"mods\", beside the settings. Counts from the next start on."},
+    {"mods", "Mods", 1, kSwitch, ""},
     {"unlock", "Unlock all", 0, kSwitch, "Every cup, course, machine, part (including Gold Parts), remix and Story chapter. Your save is not changed."},
     {"cpu_pilot", "CPU pilot", 0, kSwitch, "Hands your machine to the computer driver in races (offline only)."},
     {"touch", "On-screen buttons", 0, {{"Automatic", TOUCH_AUTOMATIC}, {"Always", TOUCH_ON}, {"Never", TOUCH_OFF}},
@@ -210,6 +213,7 @@ void apply() {
   AuroraSetViewportPolicy(value(SHAPE) == SHAPE_WINDOW ? AURORA_VIEWPORT_STRETCH : AURORA_VIEWPORT_FIT);
   follow_size();
   aurora_set_resampler(AuroraSampler(value(FILTER)));
+  port_sound_low_latency(value(LOW_LATENCY));
   port_sound_volume(value(VOLUME) / 100.f);
   port_sound_mix_volume(value(MUSIC_VOLUME) / 100.f, value(SFX_VOLUME) / 100.f);
   if (aurora_get_window() && VIGetWindowFullscreen() != bool(value(FULLSCREEN))) VISetWindowFullscreen(value(FULLSCREEN));

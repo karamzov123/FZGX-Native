@@ -16,7 +16,7 @@ s32 port_smooth_quad_added(s32 added);
 s32 port_smooth_sprite_added(s32 added);
 #if defined SMOOTH_SCREEN      /* in pixels; it names the packet that is drawn */
 #define GXBegin(primitive, format, count) ((GXBegin)(primitive, format, count), \
-    port_smooth_begin(primitive, count, 1, SMOOTH_SCREEN->image * 31 + (u32)(SMOOTH_SCREEN->u0 * 4096.0f) * 8191 + (u32)(SMOOTH_SCREEN->v0 * 4096.0f)))
+    port_smooth_begin(primitive, count, 1, SMOOTH_SCREEN->image * 31 + (u32)(s32)(SMOOTH_SCREEN->u0 * 4096.0f) * 8191 + (u32)(s32)(SMOOTH_SCREEN->v0 * 4096.0f)))
 #elif defined SMOOTH_WORLD
 #define GXBegin(primitive, format, count) ((GXBegin)(primitive, format, count), port_smooth_begin(primitive, count, 0, __LINE__))
 #endif

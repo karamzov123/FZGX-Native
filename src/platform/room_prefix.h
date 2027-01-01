@@ -8,3 +8,10 @@
 #define alloc_from_heap(heap, size, file, line) (alloc_from_heap)(heap, (size) + (IS_RACE_HEAP(#size) ? MORE_ROOM : 0), file, line)
 #define alloc_zeroed_from_heap(heap, size, file, line) (alloc_zeroed_from_heap)(heap, (size) + (IS_RACE_HEAP(#size) ? MORE_ROOM : 0), file, line)
 #define OSCreateSubHeap(start, end) (OSCreateSubHeap)(start, (u8 *)(end) + MORE_ROOM)
+/* VS Battle counts on four cars at most: it has points for four places, and forgets the totals of four cars. With more of them
+ * (a mod's rules.txt) the places score as in a Grand Prix, and all are forgotten (game.c). CMakeLists.txt makes room for the totals. */
+#include "game/race_state.h"
+#include "rel/main_rel/ranking_d_api.h"
+const u16 *port_vs_points(void);
+#define ranking_vs_points port_vs_points()
+#define game_reset_standings game_reset_four_standings

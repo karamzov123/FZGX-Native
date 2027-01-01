@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """import_disc.py ISO OUT [REGEX]: unpack your own disc image into the folder the port reads.
-import_disc.py --mods MODS DISC OUT: prepare the changed files in the folders of MODS for the game in DISC, a folder this tool wrote.
+import_disc.py --mods MODS DISC OUT [OFF]: prepare the changed files in the folders of MODS for the game in DISC, a folder this tool wrote.
 
 The game's files are big-endian and hold 32-bit offsets that the game turns into pointers. This rewrites them once for a
 64-bit little-endian machine, also inside archives and .lz files, so that the game's own loaders can use them as they are.
@@ -375,32 +375,101 @@ FORMAT = 2      # of the folder as a whole; first_start.cpp has the same number,
 CHANGED_FORMAT = 3      # of changed files alone: they are only prepared again
 
 
-def mod_files(mods, disc):
-    """({name on the disc: changed file}, [what is wrong]). A mod is a folder in `mods`; of two that change one file the later name counts.
+CLASSES = ['novice', 'standard', 'expert', 'master', 'gachinko']
+RULES = {'vs_racers': lambda v: int(v) if 5 <= int(v) <= 30 else None,        # cars in VS Battle with CPU rivals; the game has 4
+         'vs_class': lambda v: CLASSES.index(v),        # how good those rivals are; the game takes standard
+         'grip': lambda v: ['normal', 'perfect'].index(v)}       # perfect: turning never makes the machines of players slide
+
+
+def read_rules(path):
+    """({name: number}, [what is wrong]) of a rules.txt: lines `name = value`, and # before a remark. game.c does what they say."""
+    rules, wrong = {}, []
+    for line in path.read_text('utf-8', 'replace').splitlines():
+        line = line.split('#')[0].strip().lower()
+        if not line:
+            continue
+        name, _, value = (part.strip() for part in line.partition('='))
+        try:
+            number = RULES[name](value)
+        except (KeyError, ValueError):
+            number = None
+        if number is None:
+            wrong.append(f'{path.parent.name}: rules.txt has a line this version does not know: {line}')
+        else:
+            rules[name] = number
+    return rules, wrong
+
+
+KINDS = [(r'stage/coli_course', 'course'), (r'stage/|bg/', 'scenery'), (r'vehicle|game/cardata', 'machines'), (r'chara/|motion/|lip/', 'pilots'),
+         (r'snd/|.*\.(adx|aix|ahx)$', 'sound'), (r'movie/', 'movies'), (r'(story|staff)_ghost/', 'ghosts')]
+
+
+COURSES = {1: 'Twist Road', 3: 'Serial Gaps', 5: 'Multiplex', 7: 'Aero Dive', 8: 'Loop Cross', 9: 'Half Pipe', 10: 'Intersection', 11: 'Mobius Ring',
+           13: 'Long Pipe', 14: 'Drift Highway', 15: 'Cylinder Knot', 16: 'Split Oval', 17: 'Undulation', 21: 'Dragon Slope', 24: 'Trident',
+           25: 'Lateral Shift', 26: 'Surface Slide', 27: 'Ordeal', 28: 'Slim-Line Slits', 29: 'Double Branches', 31: 'Screw Drive', 32: 'Meteor Stream',
+           33: 'Cylinder Wave', 34: 'Thunder Road', 35: 'Spiral', 36: 'Sonic Oval', **{36 + n: f'Story chapter {n}' for n in range(1, 10)}}
+SAYS = {'vs_racers': lambda n: f'{n} machines in VS Battle', 'vs_class': lambda n: f'{CLASSES[n]} rivals in VS Battle',
+        'grip': lambda n: 'perfect grip for players' if n else 'grip as in the game'}
+
+
+def about_mod(files, rules, replaced, code):
+    """What the menu says of a mod, in one line. files: {name on the disc: file}; replaced: {later mod: how many of them it changes too}."""
+    kinds = {}
+    for name in files:
+        low = name.lower()
+        kind = next((kind for pattern, kind in KINDS if re.match(pattern, low)), 'other files')
+        if kind == 'course':
+            number = int(re.search(r'(\d*)\D*$', low.split('.')[0]).group(1) or 0)
+            kind = COURSES.get(number, f'course {number}')
+        elif low == 'game/cardata.lz':
+            kind = "machines' values"
+        kinds[kind] = None
+    names = list(kinds)
+    says = [f'Changes {", ".join(names[:5])}{" and more" if len(names) > 5 else ""} ({len(files)} file{"s" * (len(files) != 1)}).'] if files else []
+    says += [f'Rules: {", ".join(SAYS[name](value) for name, value in rules.items())}.'] if rules else []
+    says += [f'"{other}" comes later and replaces {count} of them.' for other, count in replaced.items()]
+    says += ['Its changes to the console\'s program are left out.'] if code else []
+    return ' '.join(says) or 'Nothing in it is a file of the game.'
+
+
+def mod_files(mods, disc, off=()):
+    """({name on the disc: changed file}, {rule: number}, [what is wrong], [(mod, what it changes)]). Those in `off` are only described. A mod is a folder in `mods`; of two that change one file the later name counts.
     Its files lie as on the disc, or anywhere when only one file of the disc has their name."""
     known = {p.relative_to(disc).as_posix().lower(): p.relative_to(disc).as_posix() for p in disc.rglob('*') if p.is_file()}
     known = {low: name for low, name in known.items() if not low.startswith('port/')}
     alone = {}
     for name in known.values():
         alone.setdefault(name.rsplit('/', 1)[-1].lower(), []).append(name)
-    found, wrong = {}, []
+    found, rules, wrong, seen = {}, {}, [], []
     for mod in sorted((p for p in mods.iterdir() if p.is_dir() and p.name[0] != '.'), key=lambda p: p.name.lower()):
-        code, used = False, False
+        code, mine, lines, bad = False, {}, {}, []
         for path in sorted(p for p in mod.rglob('*') if p.is_file()):
             parts = path.relative_to(mod).as_posix().lower().split('/')
             if parts[-1].endswith(('.rel', '.dol')) or parts[-1] == 'line__.bin':
                 code = True
                 continue
+            if parts[-1] == 'rules.txt':
+                lines, bad = read_rules(path)
+                continue
             name = next((known['/'.join(parts[i:])] for i in range(len(parts)) if '/'.join(parts[i:]) in known), None)
             same = alone.get(parts[-1], [])
             if name or len(same) == 1:
-                found[name or same[0]] = path
-                used = True
+                mine[name or same[0]] = path
+        seen.append((mod.name, mine, lines, code))
+        if mod.name in off:
+            continue
+        found.update(mine)
+        rules.update(lines)
+        wrong += bad
         if code:
             wrong.append(f'{mod.name}: it also changes the program of the console, which this port does not use. That part is left out.')
-        elif not used:
+        elif not mine and not lines and not bad:
             wrong.append(f'{mod.name}: none of its files has the name of a file of the game.')
-    return found, wrong
+    about = []
+    for i, (name, mine, lines, code) in enumerate(seen):
+        later = {} if name in off else {n: len(mine.keys() & theirs.keys()) for n, theirs, *_ in seen[i + 1:] if n not in off}
+        about.append([name, about_mod(mine, lines, {n: count for n, count in later.items() if count}, code)])
+    return found, rules, wrong, about
 
 
 def one_mod(job):
@@ -419,12 +488,16 @@ def one_mod(job):
     return name, None
 
 
-def prepare_mods(mods, disc, out):
-    """Only what changed since the last time. Ends with 2 when something is new and wrong; OUT/problems.txt says what."""
+def prepare_mods(mods, disc, out, off=None):
+    """OFF is a file with the names of mods that are not used. Only what changed since the last time. Ends with 2 when something is new and wrong; OUT/problems.txt says what."""
     mods, disc, out = map(pathlib.Path, (mods, disc, out))
-    found, wrong = mod_files(mods, disc)
+    try:
+        off = set(pathlib.Path(off).read_text('utf-8').splitlines()) if off else set()
+    except FileNotFoundError:
+        off = set()
+    found, rules, wrong, about = mod_files(mods, disc, off)
     state = out / 'state.json'
-    now = {'format': CHANGED_FORMAT, 'wrong': wrong, 'files': {n: [str(p), p.stat().st_mtime_ns, p.stat().st_size] for n, p in sorted(found.items())}}
+    now = {'format': CHANGED_FORMAT, 'wrong': wrong, 'rules': rules, 'about': about, 'files': {n: [str(p), p.stat().st_mtime_ns, p.stat().st_size] for n, p in sorted(found.items())}}
     try:
         before = json.loads(state.read_text())
     except (OSError, ValueError):
@@ -440,17 +513,22 @@ def prepare_mods(mods, disc, out):
             path.unlink()
     jobs = [(n, str(p), str(disc), str(out)) for n, p in found.items() if not (out / n).exists()]
     done = list((in_parallel if len(jobs) > 3 else map)(one_mod, jobs))
-    wrong = wrong + [error for _, error in done if error]
+    failed = [error for _, error in done if error]
+    known = not failed and wrong == before.get('wrong')          # only the choice of mods is another
+    wrong = wrong + failed
     print(f'{sum(not e for _, e in done)} changed files prepared')
     for line in wrong:
         print(line)
+    if rules:
+        (out / 'rules.txt').write_text(''.join(f'{name} {number}\n' for name, number in sorted(rules.items())))
+    (out / 'mods.txt').write_text(''.join(f'{name}\t{text}\n' for name, text in about), 'utf-8', newline='\n')
     (out / 'problems.txt').write_text(''.join(line + '\n' for line in wrong), 'utf-8')
     state.write_text(json.dumps(now))
-    return 2 if wrong else 0
+    return 2 if wrong and not known else 0
 
 
 def main():
-    if len(sys.argv) == 5 and sys.argv[1] == '--mods':
+    if len(sys.argv) in (5, 6) and sys.argv[1] == '--mods':
         sys.exit(prepare_mods(*sys.argv[2:]))
     if len(sys.argv) < 3:
         sys.exit(__doc__)

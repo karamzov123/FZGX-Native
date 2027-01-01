@@ -40,9 +40,18 @@ foreach(_line IN LISTS _lines)
 endforeach()
 file(CONFIGURE OUTPUT ${FZGX_GENERATED}/sdk_addresses.h CONTENT "${_header}" @ONLY)
 
+# VS Battle keeps the totals of four cars, and counts them for every car of the race. A mod may let more take part (game.c).
+file(READ ${FZGX}/include/game/race_state.h _header)
+string(REPLACE "vs_win_counts[4]" "vs_win_counts[30]" _header "${_header}")
+string(REPLACE "vs_points[4]" "vs_points[30]" _header "${_header}")
+if(NOT _header MATCHES "vs_win_counts\\[30\\].*vs_points\\[30\\]")
+  message(FATAL_ERROR "race_state.h has no vs_win_counts[4] and vs_points[4]")
+endif()
+file(GENERATE OUTPUT ${FZGX_GENERATED}/changed/game/race_state.h CONTENT "${_header}")
+
 # Flags every game file needs: it is C11 for MWCC's memory model, with its own C library headers.
 add_library(game_flags INTERFACE)
-target_include_directories(game_flags INTERFACE $<$<BOOL:${ANDROID}>:${CMAKE_SOURCE_DIR}/src/android/include> ${FZGX}/include ${FZGX_GENERATED})
+target_include_directories(game_flags INTERFACE $<$<BOOL:${ANDROID}>:${CMAKE_SOURCE_DIR}/src/android/include> ${FZGX_GENERATED}/changed ${FZGX}/include ${FZGX_GENERATED})
 target_compile_definitions(game_flags INTERFACE BUILD_VERSION=${FZGX_VERSION} VERSION_${FZGX_REGION}
   # Its own sort and mathematics: C libraries differ in the order of equal entries, such as the starting grid, and in last digits.
   # And its kinds of letters, which would stand in the way of the C library's own on Windows.
@@ -147,6 +156,8 @@ foreach(_f main_rel/car main_rel/bg_aur_b main_rel/live_camera main_rel/sel_stat
   endif()
   set_source_files_properties(${FZGX}/src/rel/${_f}.c PROPERTIES COMPILE_OPTIONS "${UNLOCK_PREFIX}")
 endforeach()
+set_source_files_properties(${FZGX}/src/rel/sel/sel.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/sel_prefix.h")
+set_source_files_properties(${FZGX}/src/rel/main_rel/enemy_ctrl.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/class_prefix.h")
 set_source_files_properties(${FZGX}/src/rel/story/story_mode.c PROPERTIES COMPILE_OPTIONS "-DUNLOCK_CHAPTERS;${UNLOCK_PREFIX}")
 
 # One object per module, its data in sections of its own, so that modules.c can make it fresh.
@@ -202,7 +213,7 @@ if(ANDROID)
 else()
   add_executable(fzgx)
 endif()
-target_sources(fzgx PRIVATE src/platform/main.cpp src/platform/online.cpp src/platform/router.cpp src/platform/first_start.cpp src/platform/game_files.cpp src/platform/settings.cpp src/platform/menu.cpp src/platform/lobby_page.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/touch.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> $<TARGET_OBJECTS:host> ${MODULE_OBJECTS})
+target_sources(fzgx PRIVATE src/platform/main.cpp src/platform/online.cpp src/platform/router.cpp src/platform/first_start.cpp src/platform/game_files.cpp src/platform/settings.cpp src/platform/menu.cpp src/platform/mods.cpp src/platform/lobby_page.cpp src/platform/controls.cpp src/platform/smooth.cpp src/platform/touch.cpp src/platform/sound_out.cpp $<TARGET_OBJECTS:game_core> $<TARGET_OBJECTS:game_main> $<TARGET_OBJECTS:platform_game> $<TARGET_OBJECTS:host> ${MODULE_OBJECTS})
 target_compile_definitions(fzgx PRIVATE FZGX_SOURCE_DIR="${CMAKE_SOURCE_DIR}" FZGX_REGION="${FZGX_REGION}")
 # Players online need games that do the same, which is so when these files are the same; the rest of the port may differ. Raise the first
 # number when something else changes how a race goes: a flag of the compiler, or how tools/import_disc.py writes a file.

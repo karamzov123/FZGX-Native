@@ -2,6 +2,7 @@
 // the disc image; players on a PC get a whole game from the maker (src/maker/maker.cpp).
 #include "first_start.hpp"
 #include "game_files.hpp"
+#include "mods.hpp"
 #include "settings.hpp"
 #ifdef __ANDROID__
 #include "../android/android.hpp"
@@ -69,16 +70,53 @@ void warn(const std::string& text) {
   if (!std::getenv("FZGX_HEADLESS")) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "F-Zero GX", text.c_str(), nullptr);
 }
 
+#ifndef __ANDROID__
+// With a file "portable.txt" beside the program, everything of the player's is in the folder "user" there: saves, settings, mods, textures.
+bool is_portable() {
+  std::error_code none;
+  // Windows hides the ending of a name, so that a player who types it gets two.
+  return fs::exists(here() / "portable.txt", none) || fs::exists(here() / "portable.txt.txt", none);
+}
+// The first time, what the player has elsewhere is copied. Textures can be gigabytes, and the rest is made again.
+std::string own_folder() {
+  const fs::path user = here() / "user", fresh = here() / "user.new";
+  std::error_code wrong;
+  if (!fs::exists(user, wrong)) {
+    fs::remove_all(fresh, wrong);               // a copy that was stopped
+    fs::create_directories(fresh, wrong);
+    if (wrong) give_up("The game is portable (portable.txt), but its folder cannot be written to: " + here().string());
+    char* data = SDL_GetPrefPath(nullptr, "fzgx");
+    const fs::path before = data ? data : "";
+    SDL_free(data);
+    for (const char* name : {"card_a", "card_b", "mods", "mods-saves", "mods-off.txt", "settings.txt", "input.json", "last_host.txt"})
+      if (!before.empty() && fs::exists(before / name, wrong)) {
+        fs::copy(before / name, fresh / name, fs::copy_options::recursive, wrong);
+        if (wrong) give_up("Your " + std::string(name) + " could not be copied to " + user.string() + ": " + wrong.message());
+      }
+    if (!before.empty() && fs::is_empty(before, wrong)) fs::remove(before, wrong);       // SDL made it just now
+    fs::rename(fresh, user, wrong);
+    if (wrong) give_up("The folder cannot be made: " + user.string());
+    if (!before.empty() && fs::is_directory(before / "textures", wrong) && !fs::is_empty(before / "textures", wrong))
+      warn("This game is portable now: your saves, settings and mods were copied to\n" + user.string() + "\n\nYour texture pack was not, because it can be large. Copy it from\n" + (before / "textures").string());
+  }
+  for (const char* name : {"mods", "textures"}) fs::create_directories(user / name, wrong);     // so that the player sees where they go
+  return (user / "").string();
+}
+#endif
 } // namespace
 
 std::string data_folder() {
 #ifdef __ANDROID__
   return android::folder();
 #else
-  char* data = SDL_GetPrefPath(nullptr, "fzgx");
-  const std::string home = data ? data : "./";
-  SDL_free(data);
-  return home;
+  static const std::string place = [] {
+    if (is_portable()) return own_folder();
+    char* data = SDL_GetPrefPath(nullptr, "fzgx");
+    const std::string home = data ? data : "./";
+    SDL_free(data);
+    return home;
+  }();
+  return place;
 #endif
 }
 
@@ -102,24 +140,32 @@ namespace {
 bool changes_records(const fs::path& ready) {
   std::error_code none;
   if (fs::exists(ready / "game/cardata.lz", none)) return true;
+  if (FILE* rules = std::fopen((ready / "rules.txt").string().c_str(), "r")) {          // as game.c reads it
+    char name[32];
+    int value, grip = 0;
+    while (std::fscanf(rules, "%31s %d", name, &value) == 2) if (!std::strcmp(name, "grip")) grip = value;
+    std::fclose(rules);
+    if (grip) return true;
+  }
   for (const fs::directory_entry& file : fs::directory_iterator(ready / "stage", none))
     if (file.path().filename().string().rfind("COLI_COURSE", 0) == 0) return true;
   return false;
 }
 } // namespace
 
+static fs::path ready_mods() { return fs::path(data_folder()) / (std::string("mods-ready-") + own().code); }
+std::string about_mods() { return (ready_mods() / "mods.txt").string(); }
+
 // Mods are folders in "mods" beside the settings, with files as on the console's disc. The game reads them in place of the disc's.
 void find_mods() {
   std::error_code none;
-  const fs::path home = data_folder();
-  const char* named = std::getenv("FZGX_MODS");
-  const fs::path mods = named ? fs::path(named) : home / "mods", ready = home / (std::string("mods-ready-") + own().code);
+  const fs::path mods = mods::folder(), ready = ready_mods();
   fs::create_directories(mods, none);
-  bool any = false;
-  for (const fs::directory_entry& mod : fs::directory_iterator(mods, none)) any |= mod.is_directory(none);
-  if (!any) return;
+  mods::look();
+  if (mods::names(false).empty()) return;
   const std::string program = python(), script = tool().string(), from = mods.string(), disc = std::getenv("FZGX_DISC"), to = ready.string();
-  const int result = run({program.c_str(), script.c_str(), "--mods", from.c_str(), disc.c_str(), to.c_str(), nullptr});
+  const std::string off = mods::list_of_off().string();         // these are looked at too: the menu says what they change
+  const int result = run({program.c_str(), script.c_str(), "--mods", from.c_str(), disc.c_str(), to.c_str(), off.c_str(), nullptr});
   if (result != 0 && result != 2) return warn(std::string("The mods could not be prepared, so the game starts without them. ") + kMore);
   if (result == 2) {
     std::string text = "Some files of your mods are left out:\n\n";
@@ -130,6 +176,7 @@ void find_mods() {
     }
     warn(text);
   }
+  if (mods::names(true).empty()) return;
   set_variable("FZGX_CHANGED_FILES", ready.string());
   if (!changes_records(ready) || s_own_saves) return;
   const fs::path cards = save_folder(), saves = cards / "mods-saves";
@@ -206,6 +253,8 @@ static void prepare_files(int argc, char** argv) {
   set_variable("FZGX_DISC", folder.string());
 #if defined(_WIN32) || defined(__ANDROID__)
   if (!std::getenv("FZGX_SAVES")) set_variable("FZGX_SAVES", save_folder().string());
+#else
+  if (!std::getenv("FZGX_SAVES") && is_portable()) set_variable("FZGX_SAVES", save_folder().string());
 #endif
 }
 

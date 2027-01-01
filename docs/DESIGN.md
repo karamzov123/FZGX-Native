@@ -25,9 +25,14 @@ starting from a disc image. The game's logic stays at 60 steps a second: `smooth
 the files (game_files.cpp) and puts them with that region's program, its libraries and Python, which mods need, into one folder. The app
 for Android cannot do that: it holds the program of each region and stays.
 
+**Portable (`own_folder` in first_start.cpp).** `data_folder()` is the only place that says where the player's files are, for Aurora too. With
+`portable.txt` beside the program it is `user` there, which the maker has no part of, so an update does not touch it.
+
 **Mods (`find_mods` in first_start.cpp, `prepare_mods` in tools/import_disc.py).** A mod is a folder with files of the console's disc. They go
 through the importer like the disc's own, into `mods-ready-REGION`, and only when they changed. disc.c then opens them in place of the disc's
 files. Nothing else in the game knows of them. What cannot be read is left out and named in a message; the original file stays.
+The menu's page (mods.cpp) writes the names of those that are off to `mods-off.txt`; the importer leaves them out, but describes every mod in
+`mods.txt`, which the page shows. So the sum that players online compare knows only the mods that are used.
 Records of a changed course would spoil the real ones, so the game then uses a copy of the save. A race's two heaps are 32 MB larger than on the
 console (`room_prefix.h`), where they hold just what the disc's courses need: a large course before a large background did not fit. Tried: each of
 the 35 courses in the place of Mute City. Only 37 and 38 fail: their rocks and shadows need the Story mission.
@@ -81,9 +86,10 @@ disc. While it shows nothing new and only loads, the next retrace now comes at o
 0.04 instead of 3.6, a race in 0.1 instead of 0.7.
 
 **Shaders.** Draws wait for their shader. Aurora leaves them out otherwise, and what the game draws only once stayed away: at the first start
-cars had no shadows. So that nothing waits long, `data/initial_pipeline_cache.db` lists the 2259 shaders that all courses, cars, chapters and menus
-were seen to need. The first start compiles them: in 3.5 s on a computer with 22 threads, behind the opening logos, and in a minute on a Retroid Pocket Duo
-Lite Plus, behind a progress bar (`port_prepare_shaders`). Without it the first race there stopped for up to ten seconds. It holds settings of the graphics chip, nothing from the disc. A shader that is not in it costs one short pause.
+cars had no shadows. So that nothing waits long, `data/initial_pipeline_cache.db` lists the 2475 shaders that all courses, cars, chapters and menus
+were seen to need, races in all four views. The first start compiles them: in 3.5 s on a computer with 22 threads, behind the opening logos, and in a minute on a Retroid Pocket Duo
+Lite Plus, behind a progress bar (`port_prepare_shaders`). Without it the first race there stopped for up to ten seconds. It holds settings of the graphics chip, nothing from the disc. What a frame needs and is not in it
+is compiled together, on up to eight threads, and costs one short pause.
 When the layout of Aurora's `PipelineConfig` changes, the list has to be made again: play with an empty folder and merge the `pipeline_cache.db` files.
 
 Pictures and sound are the same as before. Other ports do likewise: Dusklight (Twilight Princess, also on Aurora) keeps the game's logic and changes how
