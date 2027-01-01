@@ -19,6 +19,7 @@
 
 void car_get_pos(s32 index, Vec3 *pos);
 f32 port_get_aspect_ratio(void);        /* settings.cpp */
+void port_stats_draw(void);              /* stats.c */
 static int in_view = -1;        /* the view that is being drawn */
 static u16 first, done;         /* its first sprite, and the first one after all views */
 static f32 viewport[6];         /* as the game set it */
@@ -110,6 +111,7 @@ void port_draw_sprites(void) {
         in_view = -1, done = 0;
     }
     sprite_draw_buffer();
+    port_stats_draw();
 }
 /* camera.c: in split screen everybody's engine is as loud as in its own part. Here the others' get quieter with their distance. */
 u8 port_car_volume(u32 car, s8 *pan, s8 *span, u8 *effects) {

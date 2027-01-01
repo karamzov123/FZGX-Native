@@ -107,11 +107,11 @@ mods/
 ```
 vs_racers = 30          # machines in the race, 5 to 30; the game has 4
 vs_class = gachinko     # how good the rivals are: novice, standard (the game's own), expert, master or gachinko
-grip = perfect          # turning never makes the players' machines slide, in every race; the rivals' stay as they are
+grip = perfect          # perfect handling for every machine, the rivals' too, in every race
 ```
 
-So perfect handling is a folder in `mods` with a `rules.txt` that has only the last line. Drifting works differently with it: some machines turn
-better when they slide.
+So perfect handling is a folder in `mods` with a `rules.txt` that has only the last line: every machine then goes where its nose points, heavy ones
+steer as well as light ones, and none slides. Techniques that need a slide do not work with it.
 
 [FZGX-Mods](https://github.com/karamzov123/FZGX-Mods) lists mods, custom tracks and texture packs, and says which were tried here. Those that fit the `mods`
 folder as they are all ran in test races, menus or story chapters with v0.2.2. If one does not load, please open an issue.
@@ -119,6 +119,12 @@ folder as they are all ran in test races, menus or story chapters with v0.2.2. I
 ## Settings
 
 **F1**, or Z and Start together. L and R turn the pages, up and down choose, left and right change. The mouse works too.
+
+The page **Machines** shows what the game keeps to itself about each machine: its real grip, steering, boost length, drift values and more, each as a
+bar among all 41 and with a line that says what it does. Opened where you choose a machine, the settings start with the one under the cursor.
+
+Where you choose a machine, **X** shows the most important of these values beside the machines, for the one under your cursor. In VS Battle each of the
+four players has a panel of their own, marked P1 to P4. X again hides it.
 
 | Picture | |
 |---|---|

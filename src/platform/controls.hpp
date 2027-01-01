@@ -9,6 +9,7 @@ struct Row {                            // of any page of the menu
   bool choice = false;                  // left and right change it
   bool locked = false;                  // but not now
   const char* heading = nullptr;        // above the row
+  float bar = -1;                       // 0 to 1: a bar before the text
 };
 int count();
 Row row(int i);

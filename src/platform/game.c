@@ -257,6 +257,7 @@ static void trace_faces(void) {
 
 int port_cpu_pilot(void);       /* settings.cpp */
 static void port_keep_grip(CarBody *car);
+void port_stats_frame(void);    /* stats.c */
 void port_view_layout(void);    /* views.c */
 void port_test_frame(void) {
     static int env_on = -1;
@@ -267,6 +268,7 @@ void port_test_frame(void) {
     port_podium_frame();
     car = car_get_first_body();
     port_keep_grip(car);
+    port_stats_frame();
     trace_state(car);
     trace_faces();
     if (env_on < 0) env_on = getenv("FZGX_AUTODRIVE") != 0;
@@ -306,13 +308,94 @@ static void read_rules(void) {
     }
     fclose(file);
 }
-/* `grip = perfect`: turning never makes the machines of players slide. The console's game gives full grip for some frames after the accelerator was let go
- * and pressed again (car_phys_update_drift_flags); here those frames do not end. */
+/* `grip = perfect`: every machine, of players and rivals, goes where its nose points. Three things are needed for that:
+ * - grip_factor, how fast the travel follows the nose: the weakest machines drift 30 degrees outwards without it. The best have 0.22,
+ *   but the rivals' driving counts on some drift, and with more than 0.15 they scrape along the walls.
+ * - steer_torque: grip also holds the nose back, so heavy machines would hardly turn. What counts then is the force for each kilogram.
+ * - no sliding: the console's game gives full grip for some frames after the accelerator was let go and pressed again
+ *   (car_phys_update_drift_flags); here those frames do not end.
+ * The game asks for the values when a race starts (car.c) and in each frame (game.c), so they have to be right where it asks. */
+#include "game/machine_parameters.h"
+#include "rel/main_rel/coli_b_api.h"
+static void port_perfect_handling(MachineParameterRecord *machine) {
+    read_rules();
+    if (!rules.grip) return;
+    if (machine->grip_factor < 0.15f) machine->grip_factor = 0.15f;
+    if (machine->steer_torque < 0.165f * machine->weight) machine->steer_torque = 0.165f * machine->weight;
+}
+MachineParameterRecord *port_machine_parameters(s16 port, s16 kind, MachineParameterRecord *out) {   /* room_prefix.h */
+    MachineParameterRecord *machine = car_get_machine_parameters(port, kind, out);
+    if (machine) port_perfect_handling(machine);
+    return machine;
+}
+void port_init_car(CarBody *car, MachineParameterRecord *machine) {     /* car.c, see CMakeLists.txt */
+    port_perfect_handling(machine);
+    car_phys_init(car, machine);
+}
 static void port_keep_grip(CarBody *car) {
     read_rules();
     if (!rules.grip || !car) return;
-    for (int i = 0; i < car_get_count(); ++i, ++car)
-        if (!(car->flags & BODY_CPU)) car->grip_timer = car->grip_frames = 2;
+    for (int i = 0; i < car_get_count(); ++i, ++car) car->grip_timer = 2;
+}
+
+/* For the menu's page about the machines (machines.cpp). */
+#include "machines.h"
+#include "rel/main_rel/car_name.h"
+#include "game/car_id.h"
+#include "game/language.h"
+extern s32 sels_stock_car_ratings[41][3];       /* body, boost, grip: 1 is A, 5 is E */
+static void port_machine_fill(const MachineParameterRecord *m, PortMachine *out) {
+    const float values[PORT_MACHINE_VALUES] = {m->weight, m->damage_scale, m->accel_power, m->top_speed_factor, m->boost_power, m->boost_duration,
+        m->steer_torque, m->grip_factor, m->steer_yaw_scale, m->side_speed_drag, m->slide_yaw_scale, m->slide_steer_torque,
+        m->grip_limit, m->drift_grip_limit, m->drift_torque_scale, m->slip_scale, m->grip_frames};
+    memcpy(out->values, values, sizeof values);
+}
+int port_machine(int kind, PortMachine *out) {
+    MachineParameterRecord m;
+    if (kind < 0 || kind > CAR_GARAGE || CAR_DATA->machines[0].weight == 0.0f) return 0;        /* not loaded yet */
+    if (kind == CAR_GARAGE) {                   /* the one the player races with, built from parts */
+        const CarBody *car = mode_current == MD_GAME ? car_get_first_body() : 0;
+        if (!car || car->kind < CAR_GARAGE || car->port != 0) return 0;
+        if (!port_machine_parameters(0, car->kind, &m)) return 0;
+        snprintf(out->name, sizeof out->name, "%s", car->name);
+        memset(out->ratings, 0, sizeof out->ratings);
+    } else {
+        port_machine_parameters(0, kind, &m);
+        car_get_name(kind, LANGUAGE_ENGLISH, out->name);
+        for (int i = 0; i < 3; ++i) out->ratings[i] = (char)('A' - 1 + sels_stock_car_ratings[kind][i]);
+    }
+    port_machine_fill(&m, out);
+    return 1;
+}
+/* The machine under a player's cursor, also one from a garage: its record is found as sels_disp_car_name does it. */
+#include "game/machine_record.h"
+#include "rel/main_rel/game_api.h"
+#include "rel/main_rel/sel_static_disp_d_api.h"
+#include "rel/main_rel/sel_static_api.h"
+int port_machine_under_cursor(int player, PortMachine *out) {
+    const int kind = race_select.players[player].car;
+    MachineRecord *const brought = game_get_machine_records_ptr(), *record = sels_get_machine_records();
+    MachineParameterRecord m;
+    if (kind < CAR_GARAGE) return port_machine(kind, out);
+    if (kind >= CAR_PLAYER_MADE) record = brought + (kind - CAR_PLAYER_MADE);
+    else record += record == brought ? player : kind - CAR_GARAGE;
+    if (!(record->flags & MACHINE_FROM_PARTS)) return record->car < CAR_GARAGE && port_machine(record->car, out);
+    if (CAR_DATA->machines[0].weight == 0.0f) return 0;
+    parts_calc_car_parameters(record->parts[0].id, record->parts[1].id, record->parts[2].id, &m);
+    port_perfect_handling(&m);
+    parts_get_car_name(record->parts[0].id, record->parts[1].id, record->parts[2].id, out->name, LANGUAGE_ENGLISH);
+    memset(out->ratings, 0, sizeof out->ratings);
+    port_machine_fill(&m, out);
+    return 1;
+}
+int port_machine_choosing(void) { return mode_current == MD_SEL && mode_current_submode == SMD_SEL_MACHINE; }
+int port_machine_now(void) {    /* the one under the cursor, or in the race; -1: none */
+    if (port_machine_choosing()) {
+        const int kind = race_select.players[race_select.port & 3].car;
+        return kind < CAR_GARAGE ? kind : -1;
+    }
+    const CarBody *car = mode_current == MD_GAME ? car_get_first_body() : 0;
+    return !car ? -1 : car->kind < CAR_GARAGE ? car->kind : CAR_GARAGE;
 }
 /* sel_prefix.h: what the menus chose. With CPU rivals on, VS Battle is a race of four. */
 void port_init_race_from_menu(void *setup, u8 lap_count, u8 time_limit_laps, u8 course_or_cup, u8 next_game_mode, u8 racers, u32 flags) {
