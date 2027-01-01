@@ -117,7 +117,7 @@ file(CONFIGURE OUTPUT ${FZGX_GENERATED}/assets/boot_picture_image.inc CONTENT "0
 add_library(game_core OBJECT ${GAME_DOL} src/platform/music.c)
 add_library(game_main OBJECT ${GAME_MAIN})
 target_compile_definitions(game_main PRIVATE _prolog=main_rel_prolog _epilog=main_rel_epilog)
-add_library(platform_game OBJECT src/platform/os.c src/platform/disc.c src/platform/modules.c src/platform/game.c src/platform/stubs.c src/platform/sound.c src/platform/card.c src/platform/gx_game.c src/platform/hud.c src/platform/views.c)
+add_library(platform_game OBJECT src/platform/os.c src/platform/disc.c src/platform/modules.c src/platform/game.c src/platform/stubs.c src/platform/sound.c src/platform/card.c src/platform/gx_game.c src/platform/hud.c src/platform/stats.c src/platform/views.c)
 add_library(host OBJECT $<IF:$<BOOL:${WIN32}>,src/platform/host_windows.c,src/platform/host_linux.c>)
 foreach(_lib game_core game_main platform_game)
   target_link_libraries(${_lib} PRIVATE game_flags)
@@ -158,6 +158,7 @@ foreach(_f main_rel/car main_rel/bg_aur_b main_rel/live_camera main_rel/sel_stat
 endforeach()
 set_source_files_properties(${FZGX}/src/rel/main_rel/car.c PROPERTIES COMPILE_OPTIONS "${UNLOCK_PREFIX};-Dcar_phys_init=port_init_car")     # game.c: a mod may change the handling
 set_source_files_properties(${FZGX}/src/rel/sel/sel.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/sel_prefix.h")
+set_source_files_properties(${FZGX}/src/rel/sel/sel_b.c PROPERTIES COMPILE_OPTIONS "${UNLOCK_PREFIX};-include;${CMAKE_SOURCE_DIR}/src/platform/selb_prefix.h")
 set_source_files_properties(${FZGX}/src/rel/main_rel/enemy_ctrl.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/src/platform/class_prefix.h")
 set_source_files_properties(${FZGX}/src/rel/story/story_mode.c PROPERTIES COMPILE_OPTIONS "-DUNLOCK_CHAPTERS;${UNLOCK_PREFIX}")
 

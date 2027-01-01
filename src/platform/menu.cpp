@@ -46,10 +46,10 @@ const std::vector<settings::Id> kSettings[PAGES] = {
 
 #ifdef __ANDROID__
 constexpr const char* kHint = "Settings: Z and Start. Touch the screen for buttons.";
-constexpr const char* kMachineHint = "Hidden values of each machine: Z and Start";
+constexpr const char* kMachineHint = "Hidden stats: X. More about each machine: Z and Start";
 #else
 constexpr const char* kHint = "Settings: F1, or Z and Start";
-constexpr const char* kMachineHint = "Hidden values of each machine: F1, or Z and Start";
+constexpr const char* kMachineHint = "Hidden stats: X on the controller. More about each machine: F1";
 #endif
 
 bool s_open;

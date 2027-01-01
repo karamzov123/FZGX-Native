@@ -123,6 +123,9 @@ folder as they are all ran in test races, menus or story chapters with v0.2.2. I
 The page **Machines** shows what the game keeps to itself about each machine: its real grip, steering, boost length, drift values and more, each as a
 bar among all 41 and with a line that says what it does. Opened where you choose a machine, the settings start with the one under the cursor.
 
+Where you choose a machine, **X** shows the most important of these values beside the machines, for the one under your cursor. In VS Battle each of the
+four players has a panel of their own, marked P1 to P4. X again hides it.
+
 | Picture | |
 |---|---|
 | Picture shape | Fills the window by default, also on very wide screens. 16:9 is the game's own wide mode; other wide shapes show more or less at the sides |

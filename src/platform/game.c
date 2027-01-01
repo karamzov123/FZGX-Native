@@ -257,6 +257,7 @@ static void trace_faces(void) {
 
 int port_cpu_pilot(void);       /* settings.cpp */
 static void port_keep_grip(CarBody *car);
+void port_stats_frame(void);    /* stats.c */
 void port_view_layout(void);    /* views.c */
 void port_test_frame(void) {
     static int env_on = -1;
@@ -267,6 +268,7 @@ void port_test_frame(void) {
     port_podium_frame();
     car = car_get_first_body();
     port_keep_grip(car);
+    port_stats_frame();
     trace_state(car);
     trace_faces();
     if (env_on < 0) env_on = getenv("FZGX_AUTODRIVE") != 0;
@@ -342,6 +344,12 @@ static void port_keep_grip(CarBody *car) {
 #include "game/car_id.h"
 #include "game/language.h"
 extern s32 sels_stock_car_ratings[41][3];       /* body, boost, grip: 1 is A, 5 is E */
+static void port_machine_fill(const MachineParameterRecord *m, PortMachine *out) {
+    const float values[PORT_MACHINE_VALUES] = {m->weight, m->damage_scale, m->accel_power, m->top_speed_factor, m->boost_power, m->boost_duration,
+        m->steer_torque, m->grip_factor, m->steer_yaw_scale, m->side_speed_drag, m->slide_yaw_scale, m->slide_steer_torque,
+        m->grip_limit, m->drift_grip_limit, m->drift_torque_scale, m->slip_scale, m->grip_frames};
+    memcpy(out->values, values, sizeof values);
+}
 int port_machine(int kind, PortMachine *out) {
     MachineParameterRecord m;
     if (kind < 0 || kind > CAR_GARAGE || CAR_DATA->machines[0].weight == 0.0f) return 0;        /* not loaded yet */
@@ -356,10 +364,28 @@ int port_machine(int kind, PortMachine *out) {
         car_get_name(kind, LANGUAGE_ENGLISH, out->name);
         for (int i = 0; i < 3; ++i) out->ratings[i] = (char)('A' - 1 + sels_stock_car_ratings[kind][i]);
     }
-    const float values[PORT_MACHINE_VALUES] = {m.weight, m.damage_scale, m.accel_power, m.top_speed_factor, m.boost_power, m.boost_duration,
-        m.steer_torque, m.grip_factor, m.steer_yaw_scale, m.side_speed_drag, m.slide_yaw_scale, m.slide_steer_torque,
-        m.grip_limit, m.drift_grip_limit, m.drift_torque_scale, m.slip_scale, m.grip_frames};
-    memcpy(out->values, values, sizeof values);
+    port_machine_fill(&m, out);
+    return 1;
+}
+/* The machine under a player's cursor, also one from a garage: its record is found as sels_disp_car_name does it. */
+#include "game/machine_record.h"
+#include "rel/main_rel/game_api.h"
+#include "rel/main_rel/sel_static_disp_d_api.h"
+#include "rel/main_rel/sel_static_api.h"
+int port_machine_under_cursor(int player, PortMachine *out) {
+    const int kind = race_select.players[player].car;
+    MachineRecord *const brought = game_get_machine_records_ptr(), *record = sels_get_machine_records();
+    MachineParameterRecord m;
+    if (kind < CAR_GARAGE) return port_machine(kind, out);
+    if (kind >= CAR_PLAYER_MADE) record = brought + (kind - CAR_PLAYER_MADE);
+    else record += record == brought ? player : kind - CAR_GARAGE;
+    if (!(record->flags & MACHINE_FROM_PARTS)) return record->car < CAR_GARAGE && port_machine(record->car, out);
+    if (CAR_DATA->machines[0].weight == 0.0f) return 0;
+    parts_calc_car_parameters(record->parts[0].id, record->parts[1].id, record->parts[2].id, &m);
+    port_perfect_handling(&m);
+    parts_get_car_name(record->parts[0].id, record->parts[1].id, record->parts[2].id, out->name, LANGUAGE_ENGLISH);
+    memset(out->ratings, 0, sizeof out->ratings);
+    port_machine_fill(&m, out);
     return 1;
 }
 int port_machine_choosing(void) { return mode_current == MD_SEL && mode_current_submode == SMD_SEL_MACHINE; }

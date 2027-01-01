@@ -11,6 +11,7 @@ typedef struct PortMachine {
 extern "C" {
 #endif
 int port_machine(int kind, PortMachine *out);   /* 0 to 40 as the game counts them, 41: the player's own; 0: there is none */
+int port_machine_under_cursor(int player, PortMachine *out);     /* on that screen, also one from a garage */
 int port_machine_now(void);
 int port_machine_choosing(void);                /* the screen to choose a machine is shown */
 #ifdef __cplusplus
