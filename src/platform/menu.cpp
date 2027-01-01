@@ -46,10 +46,8 @@ const std::vector<settings::Id> kSettings[PAGES] = {
 
 #ifdef __ANDROID__
 constexpr const char* kHint = "Settings: Z and Start. Touch the screen for buttons.";
-constexpr const char* kMachineHint = "Hidden stats: X. More about each machine: Z and Start";
 #else
 constexpr const char* kHint = "Settings: F1, or Z and Start";
-constexpr const char* kMachineHint = "Hidden stats: X on the controller. More about each machine: F1";
 #endif
 
 bool s_open;
@@ -300,9 +298,7 @@ void draw() {
   text_size(19.5f * unit);
   if (s_hint_until == 1) s_hint_until = SDL_GetTicks() + 8000;
   if (settings::show_fps()) draw_note("fps", {size.x - 8 * unit, 8 * unit}, {1, 0}, std::to_string(std::lround(aurora_get_fps())).c_str());
-  static const char* hint = kHint;
-  if (static bool told; !told && machines::choosing()) told = true, hint = kMachineHint, s_hint_until = SDL_GetTicks() + 8000;
-  if (SDL_GetTicks() < s_hint_until && !s_open) draw_note("hint", {size.x / 2, size.y - 8 * unit}, {0.5f, 1}, hint);
+  if (SDL_GetTicks() < s_hint_until && !s_open) draw_note("hint", {size.x / 2, size.y - 8 * unit}, {0.5f, 1}, kHint);
   touch::draw();
   controls::update();
   online::draw();

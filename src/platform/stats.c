@@ -20,7 +20,7 @@
 f32 port_get_aspect_ratio(void);        /* settings.cpp */
 s8 port_screen_is_wide(void);
 extern u8 sel_garage_loaded_flags[0x10];
-static u8 shown[4];
+static u8 shown[4], due;
 
 static int plays(int player) {
     return race_select.flags & SELECT_ONE_VIEW ? player == race_select.port : race_select.players[player].car >= 0;
@@ -43,6 +43,11 @@ static void box(f32 x, f32 y, f32 z, f32 width, f32 height, GXColor color, f32 a
     packet.color = color, packet.alpha = alpha;
     SprToBuf(&packet);
 }
+#ifdef __ANDROID__
+#define HINT "Stats: X, Z+Start"
+#else
+#define HINT "Stats: X, F1"
+#endif
 static void text(f32 x, f32 y, f32 size, f32 width, int align, GXColor color, const char *words) {
     font_reset();
     font_enable_flags(FONT_PROPORTIONAL);
@@ -53,6 +58,13 @@ static void text(f32 x, f32 y, f32 size, f32 width, int align, GXColor color, co
     font_set_z(0.2f);
     font_set_color(color);
     font_printf_fit_width(width, "%s", words);
+}
+
+static const GXColor white = {255, 255, 255, 255}, yellow = {0xF0, 0xF2, 0, 255};
+static void plate(f32 x, f32 y, f32 width, f32 height) {
+    static const GXColor back = {0, 8, 32, 255}, line = {150, 160, 175, 255};
+    box(x - 1.0f, y - 1.0f, 0.5f, width + 2.0f, height + 2.0f, line, 0.9f);
+    box(x, y, 0.45f, width, height, back, 0.9f);
 }
 
 /* value: its place in PortMachine.values */
@@ -77,8 +89,7 @@ static f32 share(int value, f32 mine) {
     return below / 41.0f;
 }
 static void panel(int player, int order, f32 x, f32 y, f32 width) {
-    static const GXColor back = {0, 8, 32, 255}, line = {150, 160, 175, 255}, dark = {40, 60, 100, 255}, bar = {70, 190, 255, 255},
-        white = {255, 255, 255, 255}, yellow = {0xF0, 0xF2, 0, 255};
+    static const GXColor dark = {40, 60, 100, 255}, bar = {70, 190, 255, 255};
     const int solo = (race_select.flags & SELECT_ONE_VIEW) != 0, wide = width >= 105.0f;
     const f32 bar_x = x + (wide ? 50.0f : 36.0f), bar_width = x + width - (wide ? 30.0f : 3.0f) - bar_x;
     s16 col, row;
@@ -87,8 +98,7 @@ static void panel(int player, int order, f32 x, f32 y, f32 width) {
     int i;
     if (!port_machine_under_cursor(player, &machine)) return;
     sel_find_car_cell(&col, &row, race_select.players[player].car, 0);
-    box(x - 1.0f, y - 1.0f, 0.5f, width + 2.0f, HEIGHT + 2.0f, line, 0.9f);
-    box(x, y, 0.45f, width, HEIGHT, back, 0.9f);
+    plate(x, y, width, HEIGHT);
     if (!solo) {                                        /* the same mark as on the player's window */
         FontDrawPacket packet = sprite_default_packet;
         sprite_set_cell_grid(0, 0, 24, 20, 2, 2);
@@ -115,11 +125,20 @@ static void panel(int player, int order, f32 x, f32 y, f32 width) {
 }
 
 void port_disp_message_bar(const void *message) {       /* selb_prefix.h */
+    sels_disp_message_bar(message);
+    due = port_machine_choosing() && !(race_select.flags & SELECT_AX);
+}
+/* After the game's own sprites were drawn, and before the fade (views.c). Each character is a sprite, and sprite.c has room to sort only
+ * 420 at a time (SceneWork.sorted_packets): so each panel is drawn for itself. */
+void port_stats_draw(void) {
     const f32 half = port_screen_is_wide() ? 240.0f * get_aspect_ratio() : 320.0f;      /* of the screen, as the game counts */
     const f32 edge = 320.0f - (half > 426.0f ? 426.0f : half) + 2.0f;
     int i;
-    sels_disp_message_bar(message);
-    if (!port_machine_choosing() || race_select.flags & SELECT_AX) return;
+    if (!due) return;
+    due = 0;
+    plate(282.0f, 462.0f, 76.0f, 14.0f);
+    text(320.0f, 469.5f, 11.0f, 72.0f, TEXT_CENTER, yellow, HINT);
+    sprite_draw_buffer();
     for (i = 0; i < 4; i++) {
         const int order = sels_get_player_order(i), right = order & 1;
         const int solo = (race_select.flags & SELECT_ONE_VIEW) != 0;
@@ -128,9 +147,10 @@ void port_disp_message_bar(const void *message) {       /* selb_prefix.h */
         if (width < 56.0f) {
             if (solo) panel(i, 0, 506.0f, 320.0f, 130.0f);
             else panel(i, order, 20.0f + 150.0f * order, 340.0f, 146.0f);
-            continue;
+        } else {
+            if (width > 150.0f) width = 150.0f;
+            panel(i, order, right ? 640.0f - edge - width : edge, 66.0f + (order / 2) * (HEIGHT + 6.0f), width);
         }
-        if (width > 150.0f) width = 150.0f;
-        panel(i, order, right ? 640.0f - edge - width : edge, 66.0f + (order / 2) * (HEIGHT + 6.0f), width);
+        sprite_draw_buffer();
     }
 }
