@@ -74,7 +74,8 @@ void warn(const std::string& text) {
 // With a file "portable.txt" beside the program, everything of the player's is in the folder "user" there: saves, settings, mods, textures.
 bool is_portable() {
   std::error_code none;
-  return fs::exists(here() / "portable.txt", none);
+  // Windows hides the ending of a name, so that a player who types it gets two.
+  return fs::exists(here() / "portable.txt", none) || fs::exists(here() / "portable.txt.txt", none);
 }
 // The first time, what the player has elsewhere is copied. Textures can be gigabytes, and the rest is made again.
 std::string own_folder() {
@@ -92,11 +93,13 @@ std::string own_folder() {
         fs::copy(before / name, fresh / name, fs::copy_options::recursive, wrong);
         if (wrong) give_up("Your " + std::string(name) + " could not be copied to " + user.string() + ": " + wrong.message());
       }
+    if (!before.empty() && fs::is_empty(before, wrong)) fs::remove(before, wrong);       // SDL made it just now
     fs::rename(fresh, user, wrong);
     if (wrong) give_up("The folder cannot be made: " + user.string());
     if (!before.empty() && fs::is_directory(before / "textures", wrong) && !fs::is_empty(before / "textures", wrong))
       warn("This game is portable now: your saves, settings and mods were copied to\n" + user.string() + "\n\nYour texture pack was not, because it can be large. Copy it from\n" + (before / "textures").string());
   }
+  for (const char* name : {"mods", "textures"}) fs::create_directories(user / name, wrong);     // so that the player sees where they go
   return (user / "").string();
 }
 #endif
